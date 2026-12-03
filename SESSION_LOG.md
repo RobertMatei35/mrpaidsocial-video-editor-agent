@@ -608,3 +608,17 @@ five skill validations. Rechecked whitespace and public-repository hygiene befor
 committing. Media, credentials, local review storage and personal configuration
 remain ignored. No architecture or implementation changes were needed for this
 publication step.
+
+## 2026-12-03 — Windows setup; ffmpeg 9 filtergraph-file fix
+
+New-machine setup on Windows (Git Bash): video-qa deps installed, whisper.cpp CPU build
+plus `ggml-small.en` installed outside the repo and exposed via WHISPER_CLI / WHISPER_MODEL.
+ffmpeg 9 rejects `-filter_complex_script` ("Unrecognized option"), which broke every
+reel-recut and recap-video assembly. `cut_timeline.py` (reused by `build_reel.py`) and
+recap `assemble.py` now emit `-/filter_complex <file>` on ffmpeg >= 7.0 and the old
+option below that. Validation: video-qa 47 pass / 1 skip (was 45 pass / 2 fail); the
+integration demo's recap assembly now renders and verifies. Remaining integration
+failures (symlinks, chmod 0600, Python spawning `npm` without `.cmd`, serve-review setup)
+are pre-existing Windows portability gaps, unchanged by this fix.
+
+Lesson: version-gate ffmpeg CLI flags; a dropped option fails every render at once.

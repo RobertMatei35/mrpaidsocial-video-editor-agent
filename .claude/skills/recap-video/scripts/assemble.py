@@ -47,6 +47,25 @@ def binary(name, alternate):
     return found
 
 
+_FILTER_FILE_ARGS = {}
+
+
+def filter_file_args(ffmpeg, path):
+    """Argv that loads a filtergraph from a file, for any ffmpeg version.
+
+    ffmpeg 7.0 added the generic `-/filter_complex <file>` form and later releases
+    dropped `-filter_complex_script`; older builds only know the latter.
+    Unparseable versions (git builds) are assumed current.
+    """
+    ffmpeg = str(ffmpeg)
+    if ffmpeg not in _FILTER_FILE_ARGS:
+        out = subprocess.run([ffmpeg, "-hide_banner", "-version"], text=True,
+                             capture_output=True).stdout
+        m = re.search(r"ffmpeg version n?(\d+)\.(\d+)", out)
+        _FILTER_FILE_ARGS[ffmpeg] = not m or (int(m.group(1)), int(m.group(2))) >= (7, 0)
+    return ["-/filter_complex" if _FILTER_FILE_ARGS[ffmpeg] else "-filter_complex_script", str(path)]
+
+
 def probe(ffprobe, path):
     return json.loads(run([ffprobe, "-v", "error", "-show_streams", "-show_format",
                            "-of", "json", str(path)]).stdout)
@@ -279,7 +298,7 @@ def render(ffmpeg, ffprobe, source, outfile, work, spans, fps, sample_rate, crf,
     graph.write_text(";\n".join(parts) + "\n")
     pcm = work / "dialogue.wav"
     cmd = [ffmpeg, "-nostdin", "-hide_banner", "-loglevel", "error", "-n", *inputs,
-           "-filter_complex_script", str(graph), "-map", "[v]", "-map", "[a]",
+           *filter_file_args(ffmpeg, graph), "-map", "[v]", "-map", "[a]",
            "-c:v", "libx264", "-crf", str(crf), "-preset", preset, "-g", str(fps),
            "-keyint_min", str(fps), "-pix_fmt", "yuv420p", "-r", str(fps),
            "-video_track_timescale", str(fps * 1000), "-c:a", "aac", "-b:a", "192k",

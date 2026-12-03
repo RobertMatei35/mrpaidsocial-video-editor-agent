@@ -5,6 +5,7 @@ from fractions import Fraction
 import json
 import math
 import os
+import re
 from pathlib import Path
 import shutil
 import subprocess
@@ -13,6 +14,25 @@ import wave
 
 def binary(env):
     return os.environ.get(env) or os.environ.get(env + "_PATH") or shutil.which(env.lower()) or str(Path("/opt/homebrew/bin") / env.lower())
+
+
+_FILTER_FILE_ARGS = {}
+
+
+def filter_file_args(ffmpeg, path):
+    """Argv that loads a filtergraph from a file, for any ffmpeg version.
+
+    ffmpeg 7.0 added the generic `-/filter_complex <file>` form and later releases
+    dropped `-filter_complex_script`; older builds only know the latter.
+    Unparseable versions (git builds) are assumed current.
+    """
+    ffmpeg = str(ffmpeg)
+    if ffmpeg not in _FILTER_FILE_ARGS:
+        out = subprocess.run([ffmpeg, "-hide_banner", "-version"], text=True,
+                             capture_output=True).stdout
+        m = re.search(r"ffmpeg version n?(\d+)\.(\d+)", out)
+        _FILTER_FILE_ARGS[ffmpeg] = not m or (int(m.group(1)), int(m.group(2))) >= (7, 0)
+    return ["-/filter_complex" if _FILTER_FILE_ARGS[ffmpeg] else "-filter_complex_script", str(path)]
 
 
 def run(argv):
@@ -89,7 +109,7 @@ def render_base(source, output, work, keeps, fps=30, sample_rate=48000, crf=18,
         graph.write_text(";\n".join(filters))
         chunk = work / f"batch-{len(chunks):04}.mkv"
         run([ffmpeg, "-nostdin", "-v", "error", "-n", *inputs, "-filter_complex_threads", "1",
-             "-filter_complex_script", graph, "-map", "[v]", "-map", "[a]", "-c:v", "ffv1", "-threads", "1",
+             *filter_file_args(ffmpeg, graph), "-map", "[v]", "-map", "[a]", "-c:v", "ffv1", "-threads", "1",
              "-pix_fmt", "yuv420p", "-r", str(rate), "-c:a", "pcm_s16le", "-ar", sample_rate, chunk])
         chunks.append(chunk)
     # Relative generated filenames avoid quoting arbitrary source paths in concat syntax.
