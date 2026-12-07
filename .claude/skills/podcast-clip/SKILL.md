@@ -52,8 +52,11 @@ static weights need matplotlib and fontTools (SETUP.md § 7b). No paid API. Ever
 
 ## Workflow
 
-1. **Pick moments** from the auto-caption transcript; write each one's range, working hook and
-   why it works into the project's `moments.md`.
+1. **Pick moments** from the auto-caption transcript; write each one's range, why it works and
+   **three hook title options** into the project's `moments.md` (see the reviewer rule "The hook
+   title is the bold idea the clip argues"). Show the user the moments with their three titles
+   and let them pick a title per moment. Do not choose it for them. Record the pick in
+   `moments.md`. A clip is not planned until its title is picked.
 2. **Download** each moment as a segment with a few seconds of margin:
    `yt-dlp --download-sections "*START-END" -f "bv*+ba" -o source/segNN.mkv <url>`. The section
    starts at a keyframe, not at START, so never assume the segment's zero; the offset is fitted
@@ -68,8 +71,8 @@ static weights need matplotlib and fontTools (SETUP.md § 7b). No paid API. Ever
    segment timeline with the silences; `envelope.py` gives a 20 ms loudness envelope for
    placing a cut inside a gap. `tile_src.py` makes a 1 fps contact sheet of the clip's source
    spans: scan it for burned-in graphics before designing any frame.
-5. **Write `plan.json`** (schema below), with a hook title that states the clip's bold idea
-   (two or three options for the user; see the reviewer rules), then `track_faces.py <project> clipNN`. With a style
+5. **Write `plan.json`** (schema below), with the hook title the user picked in step 1 as
+   `banner` (word for word, split into short lines), then `track_faces.py <project> clipNN`. With a style
    that has enhancements on, run `plan_enhancements.py`, curate its table, get the user's yes, and
    copy the approved items into the plan (see "Planning the enhancements").
 6. **Build.** `python scripts/build_clip.py <project> clipNN` (`--reframe-only` stops after
@@ -354,7 +357,8 @@ The rule then changes in that version only; older versions keep reproducing thei
   stakes, in a few words: a clip arguing that twenty calm years bred careless investors and a
   reset is due gets "A REAL RECESSION IS COMING", not "THERE HASN'T BEEN A REAL RECESSION SINCE
   2008". It may paraphrase, but it must be a claim the speaker actually makes or clearly implies,
-  never a stronger one. Propose two or three titles with the plan and let the user pick.
+  never a stronger one. Give three title options per moment when the moments are selected, and
+  the user picks which one goes on the clip.
 - End where the idea ends (never on a teaser). The ending is a style choice: hold ~1.2 s and fade
   to dark, or cut on the payoff (`ending.hold_s` ≈ 0.2, `fade_s` 0) so the clip loops.
 - `grade` (gamma at mid-grey: whites and blacks stay put, so it cannot clip a face) and

@@ -905,3 +905,12 @@ and the docs/test pass) are still to come.
 - **Tests:** 14 in `test_styles_and_overlays.py` (the tone test went with the feature).
 - **Skills touched:** podcast-clip (`style.py`, `build_clip.py`, `plan_enhancements.py`,
   SKILL.md, style-schema.md, examples), reel-recut (`build_reel.py`, spec.md).
+
+## 2026-12-07 — Title picks at moment selection; drafts deleted
+
+- **Process change (podcast-clip):** each moment chosen from the full episode now gets three
+  hook title options in `moments.md`. The user picks one per clip before it is planned, and the
+  plan's `banner` uses the pick word for word (workflow steps 1 and 5, reviewer rule). Was:
+  two or three titles offered with the plan. Also in MASTER_CONTEXT.
+- Deleted the undelivered clip 5 drafts (v6-draft1, v6-draft2, v7-draft1) and their reel-recut
+  work folders.
