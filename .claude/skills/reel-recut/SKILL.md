@@ -53,6 +53,9 @@ master is not silently downsampled to 30 on the way to their editor.
   don't rewrite it around `drawtext`.
 - Graphics are pre-composed into **one overlay video** so the final render has 2 inputs.
   Do not hand-build a 30-input filtergraph — it can OOM a 16 GB machine. The script handles this.
+  Graphic *videos* with alpha (a HyperFrames card as ProRes 4444 or VP9-alpha, a chart) go in
+  `overlays` too. They are decoded frame by frame into that same overlay video, so they also
+  never become extra inputs (`references/spec.md` → Overlays).
 - If an agent sandbox kills ffmpeg (SIGURG / odd exit codes), re-run with the sandbox disabled.
 - ffmpeg/ffprobe come from PATH (override with `FFMPEG`/`FFPROBE` env vars). Local
   transcription uses whisper-cli + a ggml model; cloud Whisper needs `OPENAI_API_KEY`
@@ -129,6 +132,57 @@ than the one that made it, and read the surviving transcript end to end as prose
   set the user's own values in the spec's `style` block.
 - Don't restyle the speaker or their footage; this skill edits pacing and adds graphics,
   nothing else.
+
+## Clips cut from a 16:9 interview: show its graphics, inside the platform safe zone
+
+The source's own on-screen graphics (a tweet card, a chart, a fact-check box) are usually wider
+than a 9:16 crop. Do not shade or blur them out: a reviewer read the shaded box as "blurred" and
+asked for the graphic itself. What they signed off:
+
+- **Wide window on the brand dark.** While the graphic is up, show the narrowest source window
+  that holds the speaker AND the graphic, at full source height, scaled to the canvas width and
+  placed on the brand background. The title and captions go in the dark under it. Ease out of
+  the neighbouring 9:16 crop over ~0.5 s before the graphic arrives and back in after it
+  leaves (one continuous zoom, not a jump). Fade the caption bed across that zoom, or it pops off
+  in one frame. Where the edit already cuts into the graphic, a hard cut is fine. If the source
+  is already a split layout (speaker beside a chart), stack them instead. Put the chart on top,
+  then a caption band, then the speaker; that keeps the chart legible, which the full 16:9 frame
+  does not.
+- **Fit the information inside the safe zone, not just the frame.** On a 1080x1920 canvas, keep
+  text and graphics out of the top ~260 px (tabs), the bottom ~320 px (caption/description) and
+  the right-hand button column (about x > 900-930 from y ~680 down). The first tweet window put
+  its last word under the like button. Picture (a face, a wall) may run under the UI; information
+  may not. Check the rendered frames with the zones drawn over them.
+- **Text width:** set `style.safe_width` (about 760). A long two-line title can only fit by
+  dropping below the banner's minimum font size, and the script then warns. Break it into three
+  shorter lines instead, which comes out larger than the two-line version.
+- A graphic at the very end, near-full-width with fine print (a fact-check paragraph), is about
+  8 pt on a phone even at full width. Say so instead of claiming it is readable.
+- Clips edited this way need new covers. The cover shows the title, so rebuild it from the new
+  render.
+
+### A question and its answer: a 50/50 split, never a shaded band
+
+When the host's question and the guest's answer belong together (a rapid back-and-forth, or a
+hook built from it), a reviewer wants both faces on screen: questioner on top, answerer below,
+1080x960 each, captions at the seam. A fit-to-width close-up with a dark band and a shade over the
+lower half was rejected as "a grey mask". The source camera only ever shows whoever is talking,
+so the silent panel is **borrowed footage of that person listening**, taken from elsewhere in the
+episode and slowed to fill the span (rate ~0.5-0.75 is invisible on a still listener).
+
+- **The listener must be visibly silent.** A face with parted lips or a reaction grimace reads as
+  the wrong person talking at phone size. Sheet the candidate at 0.2 s steps and reject any
+  stretch where the mouth moves. Over-the-shoulder shots of the listener (the other speaker's
+  shoulder in the foreground) are usually the cleanest.
+- **Do not trust speaker-turn marks to find listening shots.** Auto-caption `>>` turn marks
+  are sparse: a long "guest turn" turned out to be the host talking on camera. Find
+  listener-camera stretches by picture (colour signature per camera), then look at them.
+- **Put panel boundaries on the exact cut frame.** A boundary 40 ms after the source's camera cut
+  showed one frame of a cropped empty wall. Measure the cut per frame with an accurate seek
+  before setting the shot edge.
+- The speaker's voice may run into the next camera's first frames (the host starts his next line
+  while the guest's camera is still up). Half a second of that is inherent to the source; say
+  so instead of hiding it.
 
 ## Long takes: three traps (learned on a 258 s source with 140 cuts)
 

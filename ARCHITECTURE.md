@@ -16,6 +16,11 @@ every real edit without ever carrying the edit's private details.
   video-edit-pipeline/     # MASTER orchestrator — start here; routes to everything below
   branded-ad-edit/         # raw talking head → branded motion-graphics ad (HyperFrames)
   reel-recut/              # spec-driven creator reel: banner, karaoke captions, callouts, silence cuts
+  podcast-clip/            # 16:9 interview → 9:16 clips: lazy face-tracked reframe, stacks, wide source
+                           #   graphics, cold-open hook, name tags; plan.json → build_clip.py → reel-recut.
+                           #   Versioned clip styles (style.py), punch-ins, B-roll inserts, HyperFrames
+                           #   cards (render_graphic.py), sourced charts (render_chart.py), and an
+                           #   enhancement planner (plan_enhancements.py)
   reel-style-clone/        # reference reel → STYLE-GUIDE.md + build directives
   arcads-video-edit/       # multi-take screen+camera+mic demo → EDL base cut → motion-graphics pass
   recap-video/            # event recap: per-line takes, supplied B-roll, split/full layouts, exact assembly
@@ -60,6 +65,9 @@ scripts/
   scrub-denylist.example.txt   # copy → scrub-denylist.local.txt (gitignored) with your own names
 .githooks/                 # pre-commit (staged) + pre-push (all) → scrub-check.sh
 .github/workflows/        # Linux offline regression and synthetic integration CI
+styles/                    # clip styles <name>/v<N>.json; only _example/ is tracked, a user's own
+                           #   styles (brand palette, fonts, graphic templates) stay gitignored
+tools/hyperframes/         # HyperFrames CLI installed by setup.sh --lane hyperframes (node_modules ignored)
 footage/  outputs/         # gitignored conveniences for a standalone setup
 CLAUDE.md                  # session rules
 MASTER_CONTEXT.template.md # → MASTER_CONTEXT.md (gitignored): brand, defaults, projects dir, learnings
@@ -78,6 +86,17 @@ SETUP.md                   # every tool + API with a CHECK and a FIX
   `video-review-canvas` → revision rounds (notes readback, frame-evidence per note,
   `edl-tighten` for pacing, new file per version, same slug) → optional `capcut-export`.
 - **The creator's own signature reel look** → `reel-recut` (one JSON spec, deterministic).
+- **A 16:9 podcast or interview episode → vertical clips** → `podcast-clip`: per clip a
+  `plan.json` (range, cold-open hook, camera shots, title, people) drives `build_clip.py`, which
+  reframes the segment to 9:16 (YuNet face track, lazy camera, stacks, wide/panel source
+  graphics) and writes the reel-recut spec for the captions, title, name tags and pause
+  removal. Python (numpy, Pillow, OpenCV), ffmpeg, whisper.cpp and yt-dlp; no cloud dependency.
+  The look comes from a **clip style** (`podcast@N`, below), not from the script. Enhancements
+  are planned per clip with `plan_enhancements.py` (visual-change gaps → proposed punch-ins,
+  inserts, cards, charts), approved by the user, then copied into the plan. Cards are
+  HyperFrames compositions rendered to alpha ProRes 4444, and charts are matplotlib frames to
+  the same format. Both play as full-screen takeovers with the captions on top, and each one's
+  source line is written into the project's posting kit.
 - **Multi-take screen + camera + mic recordings** → `arcads-video-edit` (EDL base cut the
   reviewer locks, then a motion-graphics pass).
 - **Event/conference/travel recap with spoken takes + supplied B-roll** → `recap-video`
@@ -171,7 +190,9 @@ the selected workflow's dependencies. Global package installation requires `--in
 git configuration is never changed implicitly.
 
 `bash scripts/test.sh --integration` runs setup safety, project/catalog, canvas, TypeScript,
-technical/storyboard/seam/long-cut QA and recap assembler regressions. GitHub Actions uses
+technical/storyboard/seam/long-cut QA and recap assembler regressions. The offline suite also
+covers the clip-style loader (validation, `extends` merge, schema doc in sync) and overlay
+timing: a plan word mapped to the clip's timeline, then through pause removal to output seconds. GitHub Actions uses
 the same Linux workflow. Test sources are generated locally; media and private state remain
 outside version control.
 
@@ -190,11 +211,30 @@ A user's videos usually live in their own working repo, not here. The pattern:
    reviewer's name, machine paths and review URLs go into MASTER_CONTEXT.md or the working
    repo's own logs. `scripts/scrub-check.sh` enforces it at commit and push time.
 
+## Clip styles
+
+A clip style is a versioned JSON file (`styles/<name>/v<N>.json`, referenced as `name@N`). It
+can `extends` an earlier version and list only what changes. `podcast-clip/scripts/style.py`
+holds the schema (every key's type, default, and which stage reads it), validates a style, and
+merges its `extends` chain:
+- an unknown key or a wrong type stops the build;
+- a missing key takes its default with a warning;
+- features not built yet (music, SFX) must stay disabled.
+
+Every build writes `style.resolved.json` next to the clip, so a render can be traced to exact
+values. A published version is frozen: rebuilding an old clip with its old version reproduces
+it bit for bit. Styles are looked up in the project's `styles/`, then `VIDEO_STYLES_DIR`, then
+this pack's `styles/`. `references/style-schema.md` is generated from the schema (`style.py
+doc`), and a test fails when it falls behind.
+
 ## External dependencies (documented, not vendored)
 
 - **HyperFrames** — composition + render engine: `npx hyperframes`, plus
   `npx hyperframes skills update talking-head-recut` for fonts/gsap; `npx hyperframes
-  transcribe` is the default whisper.cpp route.
+  transcribe` is the default whisper.cpp route. podcast-clip's graphic cards use it through
+  `setup.sh --lane hyperframes` (the first render downloads its own Chrome, ~190 MB).
+- **matplotlib + fontTools** — podcast-clip's sourced charts (`render_chart.py`) and static
+  instances of the style's variable font.
 - **ffmpeg / ffprobe** — all probing, extraction, cropping, muxing. Python project tools
   accept `FFMPEG` / `FFPROBE` or `FFMPEG_PATH` / `FFPROBE_PATH`, then search PATH and
   Homebrew locations. The QA

@@ -137,6 +137,26 @@ deliver cuts as files and collect notes as text.
 - FIX: install the here-now skill and sign in once. Its agent docs are UA-gated:
   fetch https://here.now/docs with header `User-Agent: claude`.
 
+### 7b. podcast-clip graphics — HyperFrames cards and sourced charts
+
+A clip style with `graphics` or `charts` on (e.g. a personal `podcast@2`) renders takeover
+cards with HyperFrames and charts with matplotlib. The reframe and captions need neither.
+Neither one calls a paid API.
+
+- CHECK (cards): `bash scripts/check-setup.sh --lane hyperframes` passes, and
+  `tools/hyperframes/node_modules/.bin/hyperframes --version` (or `npx hyperframes --version`
+  with a global install) prints a version.
+- FIX (cards): `bash scripts/setup.sh --lane hyperframes` (Node 20+). The first card render
+  downloads HyperFrames' own Chrome (~190 MB) into `~/.cache/hyperframes/chrome`, so it takes
+  about a minute; later cards take ~30 s each.
+- CHECK (charts and fonts): `python3 -c "import matplotlib, fontTools, numpy, PIL"`.
+- FIX (charts and fonts): `python3 -m pip install matplotlib fonttools numpy pillow`.
+- The style's font (`brand.font_url`) is downloaded once into the project's `_work/fonts/`, and
+  static weights are instantiated from it with fontTools. That one download is the only network
+  use.
+- Smoke test: `python3 .claude/skills/podcast-clip/scripts/style.py resolve <style-ref>` prints
+  the resolved style. An unknown key or a wrong type stops with the key named.
+
 ### 8. GEMINI_API_KEY (`.env`) — video-qa Layer 3
 
 A multimodal model watches+listens to a 480p proxy of the render and flags

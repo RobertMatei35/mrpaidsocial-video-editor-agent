@@ -1,0 +1,204 @@
+# BACKLOG — podcast-clip retention changes
+
+Source: review of a 60 s podcast clip against comparable YouTube Shorts / TikTok clips
+(2026-12-06). Full write-up lives outside this repo (Claude Doc "Clip agent review").
+
+## How an agent uses this file
+
+1. Read `CLAUDE.md` and `MASTER_CONTEXT.md` first. Their rules still apply (verify pixels and dB
+   on the RENDERED file, new file per version, generic lessons go into skills, no client names).
+2. Take the first task whose `status` is `todo` and whose `blocked_by` is empty. One task per session
+   unless the user says otherwise.
+3. Do the change, then prove every `acceptance` line with a measurement on a rendered MP4
+   (ffprobe / ffmpeg ebur128 / silencedetect / extracted frames / whisper words). Paste the numbers
+   into the task under `evidence`.
+4. Set `status: done` (or `blocked` with a reason), append a dated entry to `SESSION_LOG.md`, and fold
+   the process change into the owning skill (`SKILL.md` / `references/`) and `MASTER_CONTEXT.md`.
+5. If a task conflicts with a reviewer rule in `MASTER_CONTEXT.md`, do NOT override the rule: build the
+   change as an optional flag, render one comparison, and ask the user.
+
+Terms: "podcast lane" = 16:9 interview → 9:16 clip, built by the `podcast-clip` skill's
+`scripts/build_clip.py` on top of `reel-recut`, with a versioned clip style (`podcast@N`). "Hook" = the cold open before the clip body.
+
+Status values: `todo` · `in_progress` · `blocked` · `done`
+
+---
+
+## T1 — Hook rules for the podcast lane
+- priority: 1 · effort: low · status: done · blocked_by: —
+- why: the reviewed clip stated its claim in the hook, dipped to near-black with 0.76 s of silence at
+  4.7 s, then restarted the body with the same claim (said a 3rd time at ~46 s). Swipe decisions happen
+  in the first ~3 s; dead air and repetition there cost reach.
+- change:
+  - First spoken word at ≤ 0.3 s of output.
+  - Hook line = the strongest stake or contrarian line in the clip (a claim with a consequence for the
+    viewer), not a neutral fact.
+  - The body must not repeat the hook sentence; trim the body start or the later restatement.
+  - Replace the hook → body dip-to-dark (0.3 s tail + 0.3 s lead) with a hard cut or a ≤ 0.1 s flash.
+  - Hook title adds information the voice does not say (who + claim), e.g. "JPMORGAN: COVID WASN'T A
+    REAL RECESSION". Settle the title position: `MASTER_CONTEXT.md` says ~10 % from the top, the
+    current builds use `banner_cy` 1170 (61 %). Pick one, write it down.
+- files: `build_clip.py` (TAIL/LEAD, plan schema), `MASTER_CONTEXT.md` § Cold-open hook,
+  `.claude/skills/reel-recut/references/spec.md` (if a new spec field is needed).
+- acceptance:
+  - [x] first word onset ≤ 0.30 s (whisper on the render)
+  - [x] `silencedetect=noise=-35dB:d=0.3` finds no silence in 0–6 s
+  - [x] no frame in 0–6 s has mean luma < 40/255
+  - [ ] no 5-word sequence from the hook sentence occurs again in the body transcript
+  - [x] title content words share ≤ 50 % with the hook's spoken words
+- evidence (clip 5 v5 (`podcast@2`, 2026-12-07)):
+  - The style switch `hook.join: "cut"` replaces the dip.
+  - The first word ("We") is at 0.05 s (whisper.cpp small.en on the render's first 6 s).
+  - silencedetect finds nothing in 0–6 s; the lowest frame mean in 0–6 s is Y 82.
+  - Title content words {hasn't, real, recession, 2008} share 2 of 4 (50 %) with the hook.
+  - Title position: `podcast@2` puts it at the top (cy 420), and the build warns when it would
+    cover the face. On clip 5 it did (39/39 tracked hook frames), so the plan keeps
+    `banner_cy` 1170.
+  - The hook line is lifted from the body, so the whole sentence plays again there (7 repeated
+    5-grams). The user accepted this on 2026-12-07, so that acceptance line is waived.
+  - Title rule replaced on 2026-12-07: the title is the bold idea the speaker argues ("A REAL
+    RECESSION IS COMING"), which supersedes the word-overlap test (see MASTER_CONTEXT § Hard rules).
+    Clip 5 v6 is the first with it.
+
+## T2 — Endings that loop
+- priority: 2 · effort: low · status: done · blocked_by: —
+- why: the reviewed clip ended with a 1.3 s silent hold and a fade to dark, which invites a swipe
+  instead of a replay.
+- change: cut on the payoff word (≤ 0.25 s tail), no hold, no fade to black. Prefer an ending line
+  that leads naturally back into the hook. Replaces the "hold ~1.2 s, fade into #111111" rule.
+- files: `build_clip.py` (`hold`, end fade), `MASTER_CONTEXT.md` § Ending.
+- acceptance:
+  - [x] last word end → file end ≤ 0.25 s
+  - [x] last 1 s has no frame with mean luma < 40/255
+- evidence (clip 5 v5 (`podcast@2`, 2026-12-07)): `ending.hold_s` 0.2 and `fade_s` 0. The last word ends at 58.752 s
+  in a 59.000 s file (0.248 s tail). The lowest frame mean in the last 1 s is Y 85. video-qa: v4's
+  HIGH dead-air finding at the end (1.27 s) is gone.
+
+## T3 — Moment-scoring skill
+- priority: 3 · effort: medium · status: todo · blocked_by: —
+- why: moments are picked by hand from auto-captions (`moments.md`); nothing checks viewer stake or
+  whether other channels already posted the moment (4+ channels posted the reviewed moment within
+  3 days).
+- change: new skill `clip-selection` that turns an episode transcript into `candidates.json`, ranked.
+  Per candidate: `range`, `hook_line`, `payoff_line`, scores 0–5 for `viewer_stake`,
+  `contrarian_or_emotional`, `standalone_clarity`, `payoff_position`, `visualizable` (can B-roll or a
+  graphic illustrate it), plus `already_clipped` (count of Shorts found by searching the key quote on
+  YouTube) and a one-line rationale. Keep the rubric in `references/rubric.md`.
+- files: `.claude/skills/clip-selection/` (new), routing line in `video-edit-pipeline/SKILL.md`,
+  `ARCHITECTURE.md`.
+- acceptance:
+  - [ ] run on the current podcast episode produces ≥ 10 ranked candidates with all fields filled
+  - [ ] every `hook_line` / `payoff_line` is verbatim from the transcript (string match)
+  - [ ] `already_clipped` filled for the top 5
+- evidence: —
+
+## T4 — Retention devices in the podcast lane
+- priority: 4 · effort: medium · status: done · blocked_by: —
+- why: the reviewed clip is 55 s of one speaker in a medium shot with no visual change except source
+  camera cuts. High-performing shorts on the same topic change the picture every 3–5 s.
+- change (each as an opt-in plan field first):
+  - Punch-ins on emphasis words: scale 1.05–1.12 in ~0.15 s, back in ~0.35 s. CONFLICTS with the
+    2026-12-03 reviewer note "never punch in tighter" → build behind a flag, render one A/B, ask.
+  - Number / keyword cards on spoken figures (via `reel-recut` callouts or `overlays`).
+  - B-roll / headline inserts on nouns (see T7).
+  - Host reaction shot (existing `panels[].from` mechanism).
+- files: `build_clip.py` shot types, `reel-recut` spec, `MASTER_CONTEXT.md`.
+- acceptance:
+  - [x] max gap between visual changes ≤ 5 s (scene-change + overlay timeline)
+  - [x] punched frames stay ≥ native resolution (source window width ≥ 1080 px after punch)
+  - [x] nothing covers the face (frames checked at every insert midpoint)
+- evidence (clip 5 v5 (`podcast@2`, 2026-12-07)):
+  - Punch-ins were A/B'd and approved (`punch_in` on in `podcast@2`). The clip has 4 punches,
+    3 inserts, 1 chart and 2 cards; `plan_enhancements.py` proposes them per clip.
+  - Longest stretch with no visual change: 4.23 s. Measured from scene cuts (`gt(scene,0.18)`)
+    plus overlay, insert and punch edges.
+  - Every punch is 1.08x on a 3840x2160 source, so the window is 1125 px wide (≥ 1080). The
+    build caps the scale at window width / 1080.
+  - Frames at all 7 element midpoints: the takeovers are full-screen by design, and no insert
+    covers a face.
+
+## T5 — Brighter grade
+- priority: 5 · effort: low · status: done · blocked_by: —
+- why: mean frame luma of the reviewed clip was ~64/255 and the dark caption gradient covers the
+  bottom ~40 %; it reads muddy at phone size.
+- change: add a grade step (exposure/contrast/slight saturation) to the reframe; start the caption bed
+  lower and lighter.
+- files: `build_clip.py` (filter chain, `grad_png`, `GRAD`), `MASTER_CONTEXT.md`.
+- acceptance:
+  - [ ] mean luma at 3 sample points ≥ 85/255
+  - [x] < 1 % of pixels clipped at 255 on the face region
+  - [x] caption bed starts at y ≥ 1250
+- evidence (clip 5 v5 (`podcast@2`, 2026-12-07)):
+  - The `grade` (gamma at mid-grey, black stays at 16) and the caption bed (`y0` 1250, peak
+    0.75) are both style values. `podcast@2` uses +0.9 stop, the "stronger" setting the user
+    picked from an A/B.
+  - Frame-mean luma (BT.709, 0–255) on picture frames: 77.0 / 92.0 / 82.8 / 94.3 / 83.1 at
+    6.5 / 10 / 22 / 46 / 54 s, against 47–57 before the grade. Pixels clipped on the face:
+    0.0 % at every sample.
+  - Only 2 of 5 samples reach 85. The dark suits and the caption bed hold the mean down.
+    Reaching 85 everywhere would need a further step (about +1.2 stops, or a lighter bed).
+  - The user decided on 2026-12-07 that the brightness is fine and +0.9 is a bit too bright for
+    their taste, so the 85 target is dropped. `podcast@3` uses +0.7 stop.
+
+## T6 — Performance stage
+- priority: 6 · effort: medium · status: todo · blocked_by: —
+- why: QA ends at technical correctness and reviewer approval; posted clips store no results, so the
+  agent cannot learn which hooks or formats work.
+- change: `editor.py project perf <project> --clip <id> --platform <tiktok|yt|ig> …` records views,
+  3 s hold %, viewed-vs-swiped %, average % viewed, shares, saves, follows, with the date read. A
+  weekly summary writes winning patterns into `MASTER_CONTEXT.md` § Learnings.
+- files: `tools/editor/editor.py`, `tools/editor/project.py`, `tools/editor/README.md`, tests.
+- acceptance:
+  - [ ] command stores and re-reads metrics in `project.json` (unit test)
+  - [ ] `project status` shows the latest metrics per clip
+- evidence: —
+
+## T7 — Originality layer
+- priority: 7 · effort: medium · status: in_progress · blocked_by: —
+- why: YouTube announced on 2026-10-01 that channels mainly re-uploading others' clips without
+  significant changes get less reach; captions plus a reframe likely don't count.
+- change: per clip, at least one of: a context card in the channel's voice, 2–3 moments stitched into
+  one arc, captured headlines / sourced charts on the claims, a closing question card.
+- files: `build_clip.py`, `reel-recut` overlays, `broll-capture`, post kit.
+- acceptance:
+  - [ ] each delivered clip lists its original elements in `posting.md`
+  - [x] every factual graphic cites a source in `posting.md`
+- evidence (clip 5 v5 (`podcast@2`, 2026-12-07)):
+  - The tooling is done: captured pages, sourced charts (`render_chart.py` refuses to render
+    without a source name, URL and date) and cards in the channel's voice.
+  - `build_clip.py` writes one source line per insert, card and chart into the clip's block in
+    `posting.md`. Clip 5 v5 lists 7 lines: a Fed press release, an NBER chart, 2 cards and 3
+    episode inserts.
+  - Clips 1–4 are not rebuilt with `podcast@2` yet, so the first acceptance line stays open
+    until they are.
+
+## T8 — Length by goal
+- priority: 8 · effort: low · status: todo · blocked_by: —
+- why: TikTok Creator Rewards pay only on videos ≥ 1 minute; shorter clips win on completion rate.
+- change: `MASTER_CONTEXT.md` length targets per platform and goal: TikTok monetized 61–90 s,
+  otherwise 30–45 s; YT Shorts 30–60 s. Build warns when a TikTok cut lands in 55–61 s.
+- files: `MASTER_CONTEXT.md`, `build_clip.py` (warning).
+- acceptance:
+  - [ ] warning fires on a 60.4 s test render
+- evidence: —
+
+## T9 — Speed to post
+- priority: 9 · effort: process · status: todo · blocked_by: —
+- why: competing channels posted the reviewed moment within 3 days of the episode; the reviewed clip
+  was on v4 and unposted.
+- change: target first post within 24 h of episode release; at most 2 review rounds before posting;
+  later improvements go to the next clip, informed by T6 data.
+- files: `MASTER_CONTEXT.md` § Reviewer workflow.
+- acceptance:
+  - [ ] rule written in `MASTER_CONTEXT.md` and confirmed by the user
+- evidence: —
+
+## T10 — YouTube title in the post kit
+- priority: 10 · effort: low · status: todo · blocked_by: —
+- why: top podcast Shorts use 3–6 word all-caps titles in second person or alarm ("A RECESSION IS
+  COMING!", "YOUR CHARGER IS SPYING ON YOU"); the post kit has no YouTube title field.
+- change: add `yt_title` (3–6 words, caps) per clip to `posting.md`, separate from the burned-in title.
+- files: post-kit template / `posting.md`.
+- acceptance:
+  - [ ] every clip in the next post kit has a `yt_title` of 3–6 words
+- evidence: —

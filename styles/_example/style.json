@@ -1,0 +1,198 @@
+{
+  "name": "example",
+  "version": 1,
+  "description": "neutral example style: copy it to styles/<name>/v1.json and edit",
+  "extends": null,
+  "canvas": {
+    "w": 1080,
+    "h": 1920,
+    "fps": "source"
+  },
+  "brand": {
+    "accent": "#4DA3FF",
+    "text": "#FFFFFF",
+    "dark": "#14171C",
+    "muted": "#8A8F98",
+    "stroke": "#000000",
+    "font": "Montserrat",
+    "font_url": "https://github.com/google/fonts/raw/main/ofl/montserrat/Montserrat%5Bwght%5D.ttf",
+    "weights": {
+      "title": "ExtraBold",
+      "caption": "ExtraBold",
+      "tag_name": "ExtraBold",
+      "tag_role": "Bold",
+      "tag_org": "SemiBold"
+    }
+  },
+  "safe_zone": {
+    "top": 260,
+    "bottom": 320,
+    "safe_width": 760,
+    "button_column_x": 900
+  },
+  "reframe": {
+    "camera": "lazy",
+    "close_up_fit": 0.68,
+    "close_up_seam_px": 340,
+    "wide_ease_s": 0.5,
+    "max_punch": 1.12
+  },
+  "hook": {
+    "enabled": true,
+    "length_s": [
+      3,
+      5
+    ],
+    "join": "dip",
+    "join_tail_s": 0.3,
+    "join_lead_s": 0.3,
+    "title": {
+      "cy": 1170,
+      "size": 64,
+      "max_lines": 3,
+      "text_color": "dark",
+      "box_color": "accent",
+      "no_hook_end_s": 2.6
+    }
+  },
+  "captions": {
+    "mode": "karaoke",
+    "verbatim": true,
+    "max_words": 3,
+    "max_chars": 22,
+    "keep_together_max_chars": 26,
+    "page_break_pause_s": 0.35,
+    "uppercase": true,
+    "size": 76,
+    "stroke": 4,
+    "cy": 1450,
+    "text_color": "text",
+    "stroke_color": "stroke",
+    "active_color": "accent",
+    "emphasis_color": "accent",
+    "active_scale": 1.08,
+    "emphasis_scale": 1.15,
+    "bed": {
+      "y0": 1000,
+      "y1": 1700,
+      "peak": 0.8,
+      "color": "dark"
+    }
+  },
+  "pacing": {
+    "min_pause": 0.6,
+    "edge": 0.15,
+    "noise_db": -35
+  },
+  "ending": {
+    "hold_s": 1.2,
+    "fade_s": 0.6,
+    "fade_color": "dark",
+    "last_caption_hold_s": 0.6
+  },
+  "name_tags": {
+    "enabled": true,
+    "cy": 1170,
+    "duration_s": 3.2,
+    "fade_s": 0.3,
+    "plate_color": "dark",
+    "plate_alpha": 220,
+    "name_color": "text",
+    "role_color": "accent",
+    "org_color": "#EBEBEB",
+    "name_size": 60,
+    "role_size": 34,
+    "org_size": 30,
+    "min_size": 28
+  },
+  "shade": {
+    "fade_px": 320,
+    "color": "dark"
+  },
+  "grade": {
+    "enabled": false,
+    "exposure": 0.0,
+    "contrast": 1.0,
+    "saturation": 1.0
+  },
+  "punch_in": {
+    "enabled": false,
+    "auto": true,
+    "candidates": [
+      "emphasis",
+      "numbers",
+      "stressed"
+    ],
+    "scale": 1.08,
+    "in_s": 0.15,
+    "hold_s": 1.0,
+    "out_s": 0.35,
+    "ease": "smooth",
+    "anchor": "face",
+    "max_per_10s": 2,
+    "min_gap_s": 2.5,
+    "hold_until": "fixed",
+    "max_hold_s": 3.5,
+    "pause_s": 0.25
+  },
+  "broll": {
+    "enabled": false,
+    "sources": [
+      "episode",
+      "capture"
+    ],
+    "generated": false,
+    "max_len_s": 4.0,
+    "min_gap_s": 3.0,
+    "layouts": [
+      "full"
+    ],
+    "fit": "cover",
+    "contain_w": 960,
+    "contain_cy": 760,
+    "still_push": 0.04,
+    "keep_speaker_audio": true
+  },
+  "graphics": {
+    "enabled": false,
+    "engine": "hyperframes",
+    "kinds": [
+      "number_card",
+      "quote_card",
+      "headline_card"
+    ],
+    "templates": "",
+    "max_on_screen_s": 3.5,
+    "max_takeovers": 2,
+    "layout": "takeover",
+    "cy": 800,
+    "fade_s": 0.15,
+    "radius": 28
+  },
+  "charts": {
+    "enabled": false,
+    "engine": "matplotlib",
+    "kinds": [
+      "line",
+      "bar"
+    ],
+    "draw_s": 1.2,
+    "max_on_screen_s": 4.0,
+    "layout": "takeover",
+    "cy": 820,
+    "fade_s": 0.15
+  },
+  "audio": {
+    "loudness_lufs": null,
+    "true_peak_db": null,
+    "music": {
+      "enabled": false,
+      "prompt": null,
+      "bed_db_under_voice": 19
+    },
+    "sfx": {
+      "enabled": false,
+      "kit": null
+    }
+  }
+}

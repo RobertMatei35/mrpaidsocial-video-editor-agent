@@ -8,7 +8,7 @@ description: >
   clip into a finished reel", "do the full edit", "make this look like their
   winning ads", or a revision request on a previously delivered edit. It routes
   every stage to the right specialist skill (reel-style-clone, branded-ad-edit,
-  reel-recut, arcads-video-edit, recap-video, talking-head-image-overlays, hook-splitter, edits-hook-overlay,
+  reel-recut, podcast-clip, arcads-video-edit, recap-video, talking-head-image-overlays, hook-splitter, edits-hook-overlay,
   pre-shoot-edit (the split-screen edit built from the script before filming, take dropped in on edit day),
   sound-design, ai-audio-sound-design,
   video-qa, video-review-canvas, edl-tighten, hook-variations, naming-convention,
@@ -92,6 +92,13 @@ the shared footage catalog. These receipts add no user approval gates.
    - a **single talking head + a brand** → Stages 1–7 below (branded-ad-edit).
    - the creator's **own signature reel look** (banner, karaoke captions, callouts,
      silence-cut pacing) → **reel-recut**, then Stages 4–6.
+   - a **16:9 podcast or interview episode** to be cut into vertical clips → **podcast-clip**
+     (face-tracked 9:16 reframe, dialogue stacks, the source's graphics shown, spoken cold-open
+     hook, verbatim karaoke captions, name tags; one `plan.json` per clip, built on reel-recut),
+     then Stages 4–6. The look is a versioned clip style (`plan.style`, e.g. `podcast@2`). If
+     the style has enhancements on, run podcast-clip's planner (`plan_enhancements.py`) and get
+     the user's yes on its table before building: punch-ins, B-roll inserts, HyperFrames cards,
+     sourced charts. A changed look is a new style version, approved after an A/B render.
    - **multi-take screen + camera + mic recordings** (a product demo read line by line)
      → **arcads-video-edit** (EDL base cut the reviewer locks, then its graphics pass).
    - **event/conference/travel recap with spoken takes and supplied B-roll** →
@@ -301,6 +308,11 @@ draft opens before telling the user it is ready.
 | One body + many hooks → one video per hook (hook A/B batch) | hook-variations |
 | Naming a batch of deliverables so the files say what they are | naming-convention |
 | Spec-driven short-form recut style (the creator's own look, or a graphics-free raw cut) | reel-recut |
+| 16:9 podcast / interview episode → 9:16 clips (reframe, stacks, cold-open hook, verbatim karaoke, name tags) | podcast-clip |
+| A versioned clip look (`podcast@N`: grade, captions, hook join, ending, loudness) or a change to one | podcast-clip (`style.py`, styles/) |
+| Visual-change gaps in a podcast clip → proposed punch-ins, inserts, cards, charts | podcast-clip (`plan_enhancements.py`) |
+| Number / quote / headline takeover cards for a podcast clip (HyperFrames, alpha) | podcast-clip (`render_graphic.py`) |
+| A sourced data chart for a podcast clip (refuses without a source) | podcast-clip (`render_chart.py`) |
 | Multi-take screen + camera + mic demo → EDL base cut → motion-graphics pass | arcads-video-edit |
 | Event recap from spoken takes + supplied B-roll, split/full layouts and line-anchored revisions | recap-video |
 | One long recording of many hooks → one tightened video per hook (+ gallery canvas) | hook-splitter |

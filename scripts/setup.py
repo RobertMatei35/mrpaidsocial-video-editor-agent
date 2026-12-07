@@ -15,7 +15,11 @@ LANES = ("local", "demo", "qa", "hyperframes", "sound-design", "all")
 
 
 def run(command, **kwargs):
-    return subprocess.run([str(x) for x in command], check=True, **kwargs)
+    # Resolve the program through PATH/PATHEXT first: on Windows npm is npm.cmd, which
+    # subprocess cannot start by its bare name (WinError 2).
+    command = [str(x) for x in command]
+    command[0] = shutil.which(command[0]) or command[0]
+    return subprocess.run(command, check=True, **kwargs)
 
 
 def binary(name):

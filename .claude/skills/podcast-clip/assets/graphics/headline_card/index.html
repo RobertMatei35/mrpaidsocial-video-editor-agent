@@ -1,0 +1,80 @@
+<!doctype html>
+<!-- headline_card (takeover): the brand dark fills the frame; a captured headline (broll-capture
+     still, cropped by render_graphic.py) rises in on a shadowed frame with a slow push, a source line
+     under it. Rendered by scripts/render_graphic.py (see number_card for the mechanics). The image is
+     copied next to this file as headline.png; img_h is its height at card_w, worked out by the script. -->
+<html lang="en" data-composition-variables='[
+  {"id":"source","type":"string","label":"Source line","default":"Publisher, 1 Jan 2026"},
+  {"id":"img_h","type":"number","label":"Image height at content width px","default":400},
+  {"id":"duration","type":"number","label":"Seconds on screen","default":3.5},
+  {"id":"fade_s","type":"number","label":"Takeover fade seconds","default":0.15},
+  {"id":"muted","type":"color","label":"Muted","default":"#8A8F98"},
+  {"id":"accent","type":"color","label":"Accent","default":"#4DA3FF"},
+  {"id":"dark","type":"color","label":"Background","default":"#14171C"},
+  {"id":"card_w","type":"number","label":"Content width px","default":720},
+  {"id":"cy","type":"number","label":"Content centre y px","default":800},
+  {"id":"radius","type":"number","label":"Image corner radius px","default":28},
+  {"id":"w_source","type":"number","label":"Source weight","default":700},
+  {"id":"uppercase","type":"boolean","label":"Uppercase source line","default":true}
+]'>
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=1080, height=1920" />
+  <script src="gsap.min.js"></script>
+  <style>
+    @font-face { font-family: "StyleFont"; src: url("font.ttf"); font-weight: 100 900; }
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    html, body { width: 1080px; height: 1920px; overflow: hidden; background: transparent; }
+    #root { position: relative; width: 1080px; height: 1920px; font-family: "StyleFont", sans-serif; }
+    #host { position: absolute; left: 0; top: 0; width: 1080px; height: 1920px; }
+    #bg { position: absolute; left: 0; top: 0; width: 1080px; height: 1920px; opacity: 0; }
+    #card { position: absolute; left: 50%; display: flex; flex-direction: column; align-items: center; opacity: 0; }
+    #frame { overflow: hidden; box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55); background: #fff; }
+    #img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: top; transform-origin: 50% 40%; }
+    #src { margin-top: 30px; font-size: 32px; letter-spacing: 0.04em; opacity: 0;
+           white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+    #src b { font-weight: inherit; }
+  </style>
+</head>
+<body>
+  <div id="root" data-composition-id="headline-card" data-start="0" data-duration="3" data-width="1080" data-height="1920">
+    <div id="host" class="clip" data-start="0" data-duration="3" data-track-index="0">
+      <div id="bg"></div>
+      <div id="card"><div id="frame"><img id="img" src="headline.png" alt="" /></div><div id="src"></div></div>
+    </div>
+  </div>
+  <script>
+    (function () {
+      var v = window.__hyperframes.getVariables();
+      var D = Number(v.duration), F = Number(v.fade_s);
+      var bg = document.getElementById("bg"), card = document.getElementById("card"), frame = document.getElementById("frame");
+      var img = document.getElementById("img"), src = document.getElementById("src");
+      bg.style.background = v.dark;
+      card.style.width = v.card_w + "px";
+      card.style.marginLeft = -v.card_w / 2 + "px";
+      frame.style.width = v.card_w + "px";
+      frame.style.height = v.img_h + "px";
+      frame.style.borderRadius = v.radius + "px";
+      src.style.color = v.muted;
+      src.style.fontWeight = v.w_source;
+      var line = v.uppercase ? String(v.source).toUpperCase() : v.source;
+      src.innerHTML = '<b style="color:' + v.accent + '">SOURCE</b>&nbsp; ' + line.replace(/[<>&]/g, "");
+      // a long source line shrinks to fit one line (down to 22 px) before it would be cut with an ellipsis
+      src.style.width = v.card_w + "px";
+      for (var fs = 32; fs > 22 && src.scrollWidth > src.clientWidth; fs--) src.style.fontSize = (fs - 1) + "px";
+      // content height = image + gap + one source line (~40 px): centre it on cy
+      card.style.top = (v.cy - (Number(v.img_h) + 30 + 40) / 2) + "px";
+      var Q = function (t) { return Math.round(t * 1000) / 1000; };
+      var tl = gsap.timeline({ paused: true });
+      tl.fromTo(bg, { opacity: 0 }, { opacity: 1, duration: F, ease: "none" }, 0);
+      tl.fromTo(card, { opacity: 0, y: 60 }, { opacity: 1, y: 0, duration: 0.4, ease: "power3.out" }, Q(F * 0.5));
+      tl.fromTo(img, { scale: 1 }, { scale: 1.04, duration: D, ease: "none" }, 0);
+      tl.fromTo(src, { opacity: 0, y: 12 }, { opacity: 1, y: 0, duration: 0.3, ease: "power2.out" }, Q(F + 0.3));
+      tl.to(card, { opacity: 0, duration: 0.2, ease: "power2.in" }, Q(D - F - 0.1));
+      tl.to(bg, { opacity: 0, duration: F, ease: "none" }, Q(D - F));
+      window.__timelines = window.__timelines || {};
+      window.__timelines["headline-card"] = tl;
+    })();
+  </script>
+</body>
+</html>

@@ -70,6 +70,15 @@ DEFAULT_STYLE = {
     "callout_size":   66,          # a callout's own "size" field overrides this
     "caption_stroke": 11,          # caption outline width, px
     "caption_cy":     1560,        # caption block vertical center (bottom third)
+    # Optional word-level karaoke (used only by captions that carry "active"/"emphasis"):
+    "highlight_color": None,       # active word fill; None = accent_color
+    "emphasis_color":  None,       # emphasis word fill; None = accent_color
+    "active_scale":    1.08,       # active word size vs the caption ("small pop")
+    "emphasis_scale":  1.15,
+    "caption_uppercase": False,
+    "banner_text_color": None,     # None = text_color (dark text on a light accent box)
+    "safe_width": None,            # px, centered: widest any caption line / banner or callout box may run
+                                   # (keeps text off a platform's right-hand button column); None = margins only
 }
 
 def hex_rgba(h, a=255):
@@ -77,6 +86,12 @@ def hex_rgba(h, a=255):
     return (int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16), a)
 
 STYLE = dict(DEFAULT_STYLE)
+
+def text_w(default, box_pad=0):
+    """Widest a text line may run: the layout's own margin, narrowed to `safe_width` (minus
+    the padding of the box it sits in) when the style sets one."""
+    sw = STYLE.get("safe_width")
+    return min(default, sw - 2 * box_pad) if sw else default
 ACCENT = hex_rgba(STYLE["accent_color"])
 TEXT   = hex_rgba(STYLE["text_color"])
 STROKE = hex_rgba(STYLE["stroke_color"])
@@ -138,7 +153,7 @@ def draw_block(d, lines, f, cx, top, lsp, fill, stroke=0):
                 stroke_width=stroke, stroke_fill=STROKE)
         y += lh + lsp
 
-def rounded_box(lines, f, cy, padx=34, pady=24, radius=22, lsp=6, shadow=True):
+def rounded_box(lines, f, cy, padx=34, pady=24, radius=22, lsp=6, shadow=True, text_fill=None):
     """Full-frame transparent layer: accent rounded box hugging centered text."""
     img = Image.new("RGBA", (W, H), (0, 0, 0, 0)); d = ImageDraw.Draw(img)
     wmax, htot, lh = block_metrics(d, lines, f, lsp)
@@ -149,14 +164,60 @@ def rounded_box(lines, f, cy, padx=34, pady=24, radius=22, lsp=6, shadow=True):
         ImageDraw.Draw(sh).rounded_rectangle([bx0, by0 + 10, bx1, by1 + 10], radius=radius, fill=(0, 0, 0, 120))
         img = Image.alpha_composite(img, sh.filter(ImageFilter.GaussianBlur(12))); d = ImageDraw.Draw(img)
     d.rounded_rectangle([bx0, by0, bx1, by1], radius=radius, fill=ACCENT)
-    draw_block(d, lines, f, W / 2, by0 + pady, lsp, TEXT)
+    draw_block(d, lines, f, W / 2, by0 + pady, lsp, text_fill or TEXT)
     return img
 
-def caption_layer(fp, text, cy=None):
+def word_caption_layer(fp, text, cy, active, emphasis):
+    """Caption page with per-word color/size: the spoken word (`active`) and any
+    `emphasis` word indices are drawn in the highlight color and scaled up, all
+    words sharing one baseline per line."""
+    words = text.split()
+    if STYLE.get("caption_uppercase"): words = [w.upper() for w in words]
+    img = Image.new("RGBA", (W, H), (0, 0, 0, 0)); d = ImageDraw.Draw(img)
+    base, _ = fit_wrap(d, fp, " ".join(words), STYLE["caption_size"], 50, text_w(W - 100), 2,
+                       STYLE["caption_weight"])
+    hi = hex_rgba(STYLE.get("highlight_color") or STYLE["accent_color"])
+    em = hex_rgba(STYLE.get("emphasis_color") or STYLE["accent_color"])
+    styled = []
+    for i, w in enumerate(words):
+        scale, fill = 1.0, TEXT
+        if i in emphasis: scale, fill = STYLE["emphasis_scale"], em
+        if i == active: scale, fill = max(scale, STYLE["active_scale"]), hi
+        styled.append((w, font(fp, round(base.size * scale), STYLE["caption_weight"]), fill))
+    space = line_w(d, " ", base) + 4
+    lines, cur, cur_w = [], [], 0
+    for item in styled:
+        ww = line_w(d, item[0], item[1])
+        if cur and cur_w + space + ww > text_w(W - 100):
+            lines.append(cur); cur, cur_w = [], 0
+        cur_w += (space if cur else 0) + ww; cur.append(item)
+    if cur: lines.append(cur)
+    metrics = [(max(f.getmetrics()[0] for _, f, _ in ln), max(f.getmetrics()[1] for _, f, _ in ln))
+               for ln in lines]
+    lsp = 8; top = cy - (sum(a + b for a, b in metrics) + lsp * (len(lines) - 1)) / 2
+    def paint(dd, shadow):
+        y = top
+        for ln, (asc, desc) in zip(lines, metrics):
+            widths = [line_w(dd, w, f) for w, f, _ in ln]
+            x = W / 2 - (sum(widths) + space * (len(ln) - 1)) / 2
+            for (w, f, fill), ww in zip(ln, widths):
+                if shadow: dd.text((x, y + asc), w, font=f, fill=(0, 0, 0, 200), anchor="ls")
+                else: dd.text((x, y + asc), w, font=f, fill=fill, anchor="ls",
+                              stroke_width=STYLE["caption_stroke"], stroke_fill=STROKE)
+                x += ww + space
+            y += asc + desc + lsp
+    sh = Image.new("RGBA", (W, H), (0, 0, 0, 0)); paint(ImageDraw.Draw(sh), True)
+    img = Image.alpha_composite(img, sh.filter(ImageFilter.GaussianBlur(8)))
+    paint(ImageDraw.Draw(img), False)
+    return img
+
+def caption_layer(fp, text, cy=None, active=None, emphasis=()):
     """Karaoke caption: bold text with thick stroke + soft shadow, bottom third."""
     cy = cy if cy is not None else STYLE["caption_cy"]
+    if active is not None or emphasis or STYLE.get("caption_uppercase"):
+        return word_caption_layer(fp, text, cy, active, set(emphasis))
     img = Image.new("RGBA", (W, H), (0, 0, 0, 0)); d = ImageDraw.Draw(img)
-    f, lines = fit_wrap(d, fp, text, STYLE["caption_size"], 50, W - 100, 2, STYLE["caption_weight"])
+    f, lines = fit_wrap(d, fp, text, STYLE["caption_size"], 50, text_w(W - 100), 2, STYLE["caption_weight"])
     _, htot, _ = block_metrics(d, lines, f, 8); top = cy - htot / 2
     sh = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     draw_block(ImageDraw.Draw(sh), lines, f, W / 2, top, 8, (0, 0, 0, 200))
@@ -212,7 +273,78 @@ def load_words(path):
     return words
 
 
-def dump_qa_manifest(spec_path, spec, src, out, dur, new_dur, keep, new_t, captions, callouts):
+VIDEO_EXT = {".mov", ".webm", ".mp4", ".mkv", ".m4v"}
+
+
+def is_video(path):
+    return os.path.splitext(path)[1].lower() in VIDEO_EXT
+
+
+def probe_media(path):
+    """(width, height, codec, duration or None) of a media file's first video stream."""
+    o = json.loads(subprocess.check_output([FFPROBE, "-v", "error", "-select_streams", "v:0",
+        "-show_entries", "stream=width,height,codec_name:format=duration", "-of", "json", path]).decode())
+    st = o["streams"][0]
+    d = o.get("format", {}).get("duration")
+    return int(st["width"]), int(st["height"]), st.get("codec_name", ""), (float(d) if d else None)
+
+
+def word_time(words, ref):
+    """ORIGINAL seconds of a spoken word: ref = "word" (first time it is said), or
+    {"text": "two words", "n": 2 (n-th time), "near": seconds (closest to)}."""
+    if isinstance(ref, str): ref = {"text": ref}
+    key = lambda x: re.sub(r"[^a-z0-9']", "", x.lower())
+    toks = [key(x) for x in ref["text"].split()]
+    ws = [w for w in words if key(w["text"])]
+    hits = [ws[i]["start"] for i in range(len(ws))
+            if [key(w["text"]) for w in ws[i:i + len(toks)]] == toks]
+    if not hits:
+        raise ValueError(f"at_word '{ref['text']}' is not in the words file")
+    if "near" in ref: return min(hits, key=lambda t: abs(t - float(ref["near"])))
+    n = int(ref.get("n", 1))
+    if n > len(hits):
+        raise ValueError(f"at_word '{ref['text']}' is said {len(hits)} times, not {n}")
+    return hits[n - 1]
+
+
+class VideoLayer:
+    """An overlay video decoded to straight-alpha RGBA frames at the output frame rate, read in
+    order (opened on first use). VP9/VP8 need libvpx's decoder: ffmpeg's native one drops the alpha.
+    Past its last frame the last frame holds."""
+    def __init__(self, path, scale=1.0):
+        w, h, codec, self.duration = probe_media(path)
+        self.w, self.h = max(2, int(round(w * scale / 2)) * 2), max(2, int(round(h * scale / 2)) * 2)
+        self.path, self.codec, self.proc, self.k, self.img = path, codec, None, -1, None
+    def frame(self, k):
+        if self.proc is None:
+            dec = {"vp9": ["-c:v", "libvpx-vp9"], "vp8": ["-c:v", "libvpx"]}.get(self.codec, [])
+            self.proc = subprocess.Popen([FFMPEG, "-nostdin", "-v", "error", *dec, "-i", self.path, "-an",
+                "-vf", f"fps={FPS},scale={self.w}:{self.h}:flags=lanczos,format=rgba",
+                "-f", "rawvideo", "-pix_fmt", "rgba", "-"], stdout=subprocess.PIPE)
+        n = self.w * self.h * 4
+        while self.k < k:
+            buf = self.proc.stdout.read(n)
+            if len(buf) < n: break
+            self.img = Image.frombytes("RGBA", (self.w, self.h), buf); self.k += 1
+        return self.img
+    def close(self):
+        if self.proc: self.proc.stdout.close(); self.proc.kill(); self.proc.wait()
+
+
+def place(fr, img, x, y):
+    """Alpha-composite img onto the canvas fr (in place) with its top-left at (x, y), clipped."""
+    x0, y0, x1, y1 = max(0, x), max(0, y), min(fr.width, x + img.width), min(fr.height, y + img.height)
+    if x1 > x0 and y1 > y0:
+        fr.alpha_composite(img.crop((x0 - x, y0 - y, x1 - x, y1 - y)), (x0, y0))
+    return fr
+
+
+def with_alpha(img, a):
+    if a >= 0.999: return img
+    im = img.copy(); im.putalpha(img.getchannel("A").point(lambda v: int(v * a))); return im
+
+
+def dump_qa_manifest(spec_path, spec, src, out, dur, new_dur, keep, new_t, captions, callouts, overlays=()):
     """Write a normalized edit manifest next to the spec.
 
     Emitted from edit INTENT (this build's own computed timeline), which is the
@@ -261,7 +393,17 @@ def dump_qa_manifest(spec_path, spec, src, out, dur, new_dur, keep, new_t, capti
         events.append({"id": f"callout:{i}", "kind": "callout", "text": c["text"],
                        "out": {"start": round(s, 3), "end": round(e, 3)},
                        "src": {"start": c["start"], "end": c["end"]}})
+    for i, (s, e, o) in enumerate(overlays):  # graphics/name tags: an on-screen change for QA
+        media = o.get("media") or o.get("image")
+        events.append({"id": f"overlay:{i}", "kind": "graphic", "label": os.path.basename(str(media)),
+                       "meta": {"media": media}, "out": {"start": round(s, 3), "end": round(e, 3)}})
 
+    # an overlay marked dark_background (a full-frame takeover card on the brand dark) is a
+    # deliberate dark stretch: declare its output window so a black-frame check does not flag it
+    intent = dict(spec.get("qa_intentional", {}))
+    dark = [{"start": round(s, 3), "end": round(e, 3)} for s, e, o in overlays if o.get("dark_background")]
+    if dark:
+        intent["blackRegions"] = list(intent.get("blackRegions", [])) + dark
     manifest = {
         "version": 1, "lane": "reel-recut",
         "video": os.path.relpath(out, os.path.dirname(os.path.abspath(spec_path))),
@@ -269,7 +411,7 @@ def dump_qa_manifest(spec_path, spec, src, out, dur, new_dur, keep, new_t, capti
         "expectedDuration": round(new_dur, 3),
         "expected": {"width": W, "height": H, "fps": FPS},
         "events": events,
-        "intentional": spec.get("qa_intentional", {}),
+        "intentional": intent,
     }
 
     words_file = spec.get("words")
@@ -320,7 +462,8 @@ def build(spec_path, manifest_only=False):
     callouts = spec.get("callouts", [])
     banner_lines = spec.get("banner") or []
     # A spec with no graphics at all is a plain cut: skip the whole overlay pass.
-    has_gfx = bool(banner_lines or captions or callouts)
+    overlays = spec.get("overlays", [])  # pre-rendered RGBA images (a name tag, a logo) on a timed window
+    has_gfx = bool(banner_lines or captions or callouts or overlays)
     if has_gfx and not manifest_only and Image is None:
         raise ValueError("Graphics require Pillow; install pillow, or use a raw-cut spec")
     fp = None if (manifest_only or not has_gfx) else ensure_font(
@@ -330,24 +473,36 @@ def build(spec_path, manifest_only=False):
         d0 = ImageDraw.Draw(Image.new("RGBA", (W, H)))
         if banner_lines:
             banner_f = fit_fixed(d0, fp, banner_lines, STYLE["banner_size"], 50,
-                                 W - 220, STYLE["banner_weight"])
+                                 text_w(W - 220, 34), STYLE["banner_weight"])
+            if STYLE.get("safe_width") and max(line_w(d0, l.upper(), banner_f) for l in banner_lines) > text_w(W - 220, 34):
+                print("WARNING: banner lines exceed style.safe_width even at the minimum size; "
+                      "break the title into more, shorter lines")
+            btext = STYLE.get("banner_text_color")
             banner = rounded_box([l.upper() for l in banner_lines], banner_f,
-                                 cy=spec.get("banner_cy", 320))
-        cap_layers = {i: caption_layer(fp, c["text"]) for i, c in enumerate(captions)}
+                                 cy=spec.get("banner_cy", 320),
+                                 text_fill=hex_rgba(btext) if btext else None)
+        cap_layers = {i: caption_layer(fp, c["text"], c.get("cy"), c.get("active"),
+                                       c.get("emphasis", []))
+                      for i, c in enumerate(captions)}
         callout_layers = []
         for c in callouts:
             f2, lines = fit_wrap(d0, fp, c["text"], c.get("size", STYLE["callout_size"]),
-                                 46, W - 200, 3, STYLE["caption_weight"])
+                                 46, text_w(W - 200, 34), 3, STYLE["caption_weight"])
             callout_layers.append(rounded_box(lines, f2, cy=c.get("cy", 620)))
 
     sc = spec.get("silence_cut", {})
     cuts = [tuple(m) for m in spec.get("manual_cuts", [])]
     if sc.get("enabled"):
         edge = sc.get("edge", 0.035); minp = sc.get("min_pause", 0.13)
+        protect = sorted(tuple(p) for p in sc.get("protect", []))  # deliberate pauses (an end hold)
         for a, b in detect_pauses(src, sc.get("noise_db", -30), minp):
             if b - a >= minp:
                 ca, cb = a + edge, b - edge
-                if cb > ca: cuts.append((ca, cb))
+                for pa, pb in protect:  # trim the cut back so it never enters a protected span
+                    if ca < pb and cb > pa:
+                        if ca < pa: cb = min(cb, pa)
+                        else: ca = max(ca, pb)
+                if cb - ca > 0.04: cuts.append((ca, cb))
     cuts.sort()
     keep, t = [], 0.0
     for ca, cb in cuts:
@@ -368,7 +523,25 @@ def build(spec_path, manifest_only=False):
             else: break
         return acc
 
-    dump_qa_manifest(spec_path, spec, src, out, dur, new_dur, keep, new_t, captions, callouts)
+    ov_wins = []  # (OUTPUT start, OUTPUT end, overlay) — start from `start` or `at_word` (ORIGINAL s)
+    words_cache = []
+    for o in overlays:
+        media = rel(o.get("media") or o["image"])
+        if o.get("at_word") is not None:
+            if not words_cache:
+                if not spec.get("words"):
+                    raise ValueError("overlay at_word needs the spec's `words` file")
+                words_cache = load_words(rel(spec["words"]))
+            t0 = word_time(words_cache, o["at_word"]) - float(o.get("lead", 0))
+        else:
+            t0 = float(o["start"])
+        s0 = new_t(t0)  # `duration` = OUTPUT seconds on screen, whatever the cuts take out
+        if o.get("duration") is not None: e0 = s0 + float(o["duration"])
+        elif o.get("end") is not None: e0 = new_t(o["end"])
+        elif is_video(media): e0 = s0 + (probe_media(media)[3] or 0)
+        else: raise ValueError(f"overlay {media}: give `end` or `duration`")
+        ov_wins.append((s0, min(e0, new_dur), dict(o, media=media)))
+    dump_qa_manifest(spec_path, spec, src, out, dur, new_dur, keep, new_t, captions, callouts, ov_wins)
     if manifest_only:
         print(f"orig {dur:.2f}s -> new {new_dur:.2f}s | cuts={len(cuts)} keep={len(keep)} (manifest only)")
         return
@@ -393,15 +566,56 @@ def build(spec_path, manifest_only=False):
             for s, e, i in cap_win:
                 if s <= tn < e: return i
             return None
+        banner_end = spec.get("banner_end")  # OUTPUT seconds; omitted = whole video
+        if spec.get("banner_until") is not None:  # ORIGINAL seconds (e.g. the end of a cold-open hook)
+            banner_end = new_t(spec["banner_until"])
+        def faded(layer, a):  # the layer at alpha a (0..1), cached per frame value
+            if a >= 0.999: return layer
+            key = (id(layer), round(a, 2))
+            if key not in fade_cache:
+                im = layer.copy(); im.putalpha(layer.getchannel("A").point(lambda v: int(v * a)))
+                fade_cache[key] = im
+            return fade_cache[key]
+        fade_cache = {}
+        bfade = float(spec.get("banner_fade", 0))  # seconds the banner takes to fade out before banner_end
+        owins = []  # (start, end, fade, first frame, layer, x, y); layer = a still Image or a VideoLayer
+        for s0, e0, o in ov_wins:
+            sc, media = float(o.get("scale", 1.0)), o["media"]
+            if is_video(media):
+                layer = VideoLayer(media, sc); lw, lh = layer.w, layer.h
+            else:
+                layer = Image.open(media).convert("RGBA")
+                if sc != 1.0:
+                    layer = layer.resize((round(layer.width * sc), round(layer.height * sc)), Image.LANCZOS)
+                lw, lh = layer.size
+            x = int(o["x"]) if o.get("x") is not None else (W - lw) // 2  # default: centred on the canvas
+            y = int(o["y"]) if o.get("y") is not None else (H - lh) // 2
+            owins.append((s0, e0, float(o.get("fade", 0.3)), int(round(s0 * FPS)), layer, x, y))
         for fr_i in range(N):
             tn = fr_i / FPS
-            fr = Image.alpha_composite(empty, banner) if banner is not None else empty.copy()
+            show_banner = banner is not None and (banner_end is None or tn < banner_end)
+            fr = empty.copy()
+            if show_banner:
+                a = 1.0 if banner_end is None or bfade <= 0 else min(1.0, (banner_end - tn) / bfade)
+                fr = Image.alpha_composite(fr, faded(banner, a))
+            for s, e, fd, f0, layer, x, y in owins:
+                if s <= tn < e:
+                    a = max(0.0, 1.0 if fd <= 0 else min(1.0, (tn - s) / fd, (e - tn) / fd))
+                    if isinstance(layer, VideoLayer):  # plays in OUTPUT time from its first frame
+                        img = layer.frame(fr_i - f0)
+                        if img is not None: place(fr, with_alpha(img, a), x, y)
+                    elif layer.size == (W, H) and x == 0 and y == 0:
+                        fr = Image.alpha_composite(fr, faded(layer, a))
+                    else:
+                        place(fr, faded(layer, a), x, y)
             ci = cap_at(tn)
             if ci is not None: fr = Image.alpha_composite(fr, cap_layers[ci])
             for s, e, layer in cwins:
                 if s <= tn < e: fr = Image.alpha_composite(fr, layer)
             proc.stdin.write(fr.tobytes())
         proc.stdin.close()
+        for o in owins:
+            if isinstance(o[4], VideoLayer): o[4].close()
         if proc.wait() != 0:
             raise ValueError("Overlay encoder failed; no final render was produced")
 

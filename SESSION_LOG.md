@@ -622,3 +622,286 @@ failures (symlinks, chmod 0600, Python spawning `npm` without `.cmd`, serve-revi
 are pre-existing Windows portability gaps, unchanged by this fix.
 
 Lesson: version-gate ffmpeg CLI flags; a dropped option fails every render at once.
+
+## 2026-12-03 — Podcast → top-5 vertical clips (reel-recut + local review canvas)
+
+Five 9:16 clips (32–52 s) cut from a public 16:9 interview podcast, delivered on the local
+review canvas (`scripts/serve-review.py`), all video-qa PASS_WITH_WARNINGS (low only),
+−14.3 to −14.9 LUFS. Built with a per-project reframe script (shot-cut detection, per-shot
+crop boxes, linear pans, top/bottom stacks for dialogue when the source has a two-shot)
+feeding reel-recut. reel-recut `build_reel.py` gained per-word karaoke captions
+(`captions[].active` / `emphasis` / `cy`), `caption_uppercase`, `banner_end` (hook title
+for the opening beat only) and `banner_text_color` — documented in `references/spec.md`,
+not yet committed.
+
+Lessons:
+- Podcast sources burn in their own graphics (fact-check boxes in the lower third, tweet
+  cards, charts on one half). They fade in ~0.5 s before a detector sees them: crop the
+  whole shot around them, not just the detected window.
+- A stacked dialogue layout needs a source two-shot; single-camera dialogue gets the
+  crop on whoever is on camera. Don't borrow footage from other moments to fake a stack.
+- Platform auto-captions + one global offset beat whisper.cpp word times (±0.15 s vs
+  ±0.2 s; DTW was worse) for karaoke timing. `yt-dlp --download-sections` starts at a
+  keyframe, so fit the offset per segment.
+- End a clip on a complete line; a trailing "Okay" orphans a caption (QA HIGH).
+
+## 2026-12-03 — Podcast clips v2 (first reviewer round, applied to all five)
+
+Reviewer notes: reframes too frequent and rough; close-ups over-zoomed with the head cut; endings
+rushed; wants a spoken cold-open hook matching the bold-claim title; cleaner colour use. v2 of all
+five clips delivered beside v1 on the local canvas (canvas `versions` list), video-qa
+PASS_WITH_WARNINGS (only finding above low: the deliberate end hold read as dead air), −14.3 to
+−14.9 LUFS. reel-recut `build_reel.py` gained `silence_cut.protect` (a pause no silence cut may
+enter) and `banner_until` (title end in ORIGINAL seconds); documented in `references/spec.md`,
+not yet committed.
+
+Lessons:
+- Full-height 9:16 crop is the default; hide burned-in source graphics with a bottom fade into the
+  brand background rather than zooming past them. A source close-up camera gets a wider (3:4)
+  window padded with the background, so the head stays whole.
+- Rough reframes were mostly pause cuts, not crop changes: min_pause 0.6 / edge 0.15 took clips
+  from up to 24 jump cuts to 4–8.
+- Long single-camera shots need face tracking (OpenCV YuNet, 8 samples/s) and a "lazy camera":
+  fixed crop while the face fits, a smoothed push only when it leaves a dead zone. When the source
+  camera itself pans, follow the face closely instead. Lock the crop when a second, partial face
+  wins the "largest face" vote.
+- An end hold must stop before the next camera cut with ≥0.1 s margin (shot detection jitters by
+  a frame), then freeze the last frame; check the hold frames, not just the last word.
+- Transcript corrections can be two words ("to9month" → "to 9-month"); the caption cleaner must
+  keep inner spaces.
+
+## 2026-12-04 — Podcast clips v3 (second reviewer round)
+
+Reviewer: the blank dark band under the picture, a rough hook -> clip cut, and no speaker names.
+v3 of all five on the local canvas (v1/v2 still selectable): picture to the bottom with a soft
+caption bed (solid fade only under the source's burned-in boxes, eased with them), the hook dips
+into the brand dark and the clip rises out of it (0.3 s silent tail + 0.3 s lead), name tags from
+the episode description. QA: only the intended silences (join dip 0.64–0.75 s, end hold) flagged;
+−14.3 to −15.0 LUFS. reel-recut `build_reel.py` gained `banner_fade` and `overlays`
+(`duration` in output seconds); documented in `references/spec.md`, not yet committed.
+
+Lessons:
+- Scan the source for burned-in graphics (1 fps contact sheet + a white-pixel metric) before
+  designing the frame; a permanent mask for occasional boxes costs a third of the picture.
+- A shade that hides a source graphic must cover the frozen end hold too, and must outlast the
+  graphic's own fade-out (measure it; ~0.7 s here) or a ghost shows for a few frames.
+- Anything that must be READ (a name tag) gets its on-screen time in output seconds; pause
+  removal silently shortens a window authored in source time (one tag fell to 1.7 s).
+- ffmpeg `tpad=start` after a concat adds frames without shifting later timestamps; re-stamp
+  with `setpts=N/(FPS*TB)` or the frames collapse at the encoder (vertical came out short).
+- Protect a deliberate join pause from the last spoken word, not from the hook's end mark, or
+  the pause trimmer leaves a jump cut just before the dip.
+- A name tag over a stacked layout lands on the lower panel's face: place it per layout.
+- Post kit (same day): covers = a cold-open frame with the hook title, the karaoke strip patched
+  from the pre-caption vertical at the mapped time (feathered mask) so only the title shows;
+  post captions from the clip's own transcript, credit line in each, no emojis / em dashes.
+
+### 2026-12-04 (later): clip 2 v4 test: show source graphics instead of shading them
+- Reviewer asked: include the tweet / on-screen graphic, with bars if 9:16 can't hold it; used a
+  TikTok safe-zone explainer as a loose reference (safe box x 120-960, y 280-1600; right-hand
+  button column from ~x 875 below y 680; top 260 / bottom 320 are UI).
+- Project build script: new `wide` shot (source window at full height, scaled to the canvas
+  width, on the brand dark; captions/title in the dark under it), rendered from 4K in YUV with a
+  0.5 s eased zoom out of / back into the neighbouring 9:16 crop; the caption bed fades across
+  the zoom so it never pops. Applied to the Elon tweet and the DOAC context box; shades removed.
+- reel-recut `build_reel.py`: new `style.safe_width` (centered max width for captions, banner,
+  callouts); clip 2 uses 760. Documented in references/spec.md.
+- Hook moved 2.3 s earlier so the tweet is on screen under the title; two pauses tightened.
+- Lessons: fit the graphic inside the button-column-free width, not just the frame (the first
+  tweet window put "appealing" under the like button); auto-caption onsets and whisper word
+  times both disagreed about a fast "so, you know" - the 50 ms energy envelope settled it.
+- Pending the reviewer's verdict before rolling out to clips 1, 3-5 or into the skills.
+
+### 2026-12-04 (later): v4 style approved, applied to clips 3-5 (1-2 already posted)
+- Clip 3: its chart (a split speaker + chart layout in the source) is now stacked panels: chart
+  in the safe zone, caption band under it, speaker below (`panels` shot in the project script).
+  Clips 4 and 5 have no source graphics; they get the safe-width text only.
+- Titles: two-line titles could not fit `safe_width` 760 above the 50 px floor (the floor won
+  silently, box ran to x~990); broke them into 3 lines (56-63 px, larger than before). build_reel
+  now warns when the floor overrides `safe_width`.
+- New covers from the v4 renders (`covers/*-cover-v4.jpg`); posting.md points at v4 for 3-5.
+- Skill: reel-recut SKILL.md gains "Clips cut from a 16:9 interview: show its graphics, inside
+  the platform safe zone". MASTER_CONTEXT framing rules updated.
+
+### 2026-12-04 (later): clip 4 v5, reviewer notes on the hook
+- Notes: grey mask over half the hook; host question + guest answer should be a 50/50 split in
+  the hook and the body. Fix: the question/answer exchange (and the whole hook) is now two
+  1080x960 panels, host top, guest bottom, captions at the seam. The silent panel is a real
+  listening shot from elsewhere in the episode, slowed to fit (`panels[].from` in the project
+  script runs a second decoder). Fit-to-width shot and its shade removed.
+- Two traps caught in frames: the first borrowed host shot had parted lips (read as talking),
+  replaced with an over-the-shoulder listening shot; the panel edge sat 40 ms after the source
+  camera cut and flashed one frame of empty wall, fixed by measuring the cut frame.
+- Post caption for clip 4 corrected: the comms-team framing is the host's, the guest agrees.
+- Skill: reel-recut SKILL.md gains "A question and its answer: a 50/50 split".
+
+## 2026-12-06 — Clip styles and enhancements (SPEC-styles-and-graphics), phases 1–5
+
+Work from `SPEC-styles-and-graphics.md` on the podcast-clip lane, one phase at a time, each
+verified on the rendered file. Phases 6–7 (charts, the enhancement planner, a `podcast@2` style
+and the docs/test pass) are still to come.
+
+- **Styles (phases 1–2):** every look value of a podcast clip now comes from a named, versioned
+  style (`styles/<name>/vN.json`, `extends`, validated, `style.resolved.json` per build;
+  `podcast-clip/scripts/style.py`). Rebuilding the reference clip with `podcast@1` is
+  pixel- and audio-identical to the delivered render.
+- **Punch-ins and alpha overlays (phase 3):** a face-anchored zoom that reaches its scale on the
+  word's onset frame. The first try with `scale(eval=frame)` + `crop` pivoted on the top-left
+  corner (crop keeps its configured `iw`). Only an ECC fit against an unzoomed render showed it,
+  and `perspective` fixed it. reel-recut overlays now take ProRes 4444 / VP9 alpha video placed
+  at a word.
+- **B-roll inserts (phase 4):** episode, capture or generated media on a spoken word, full
+  layout only. The upper band was dropped: the eyes sit too high on a full-height crop. Source
+  lines go into the posting kit; the audio stays bit-identical.
+- **HyperFrames graphic cards (phase 5):** `podcast-clip/scripts/render_graphic.py` +
+  `assets/graphics/{number,quote,headline}_card`.
+  - Install: HyperFrames 0.10.15 into `tools/hyperframes` via `setup.sh --lane hyperframes`.
+    On Windows, `setup.py` failed to start `npm` (WinError 2, `npm.cmd`); fixed by resolving the
+    program with `shutil.which`. The first render downloads HyperFrames' own Chrome (~193 MB).
+  - Transparency: `render --format mov` = ProRes 4444 `yuva444p12le`, straight alpha. Verified
+    by an ffmpeg `overlay` composite over a real frame matching `rgb·α + bg·(1−α)` within 1.5/255
+    on fade and hold frames.
+  - Layout decision: a card on the picture covered the speaker's face; the user chose a
+    full-screen **takeover** (brand dark, 0.15 s fades, captions on top, speaker audio continues).
+  - Render time per card (1080x1920, 24 fps, wall clock incl. Chrome start): number 29.7 s
+    (3.0 s card; the very first render, cold, 64.6 s), quote 30.0 s (3.0 s), headline 31.9–32.4 s
+    (3.5 s). Renders are deterministic (two renders, same MD5).
+  - Font check: the rendered label's ink matches the style font (IoU 0.93) and not Arial Bold
+    (0.37).
+  - Caught: a headline source line cut with an ellipsis (now shrink-to-fit). An alpha check
+    first "failed" because the looped background still ran at ffmpeg's default 25 fps against a
+    24 fps card. Placed on a test clip, the three cards start on their words to the frame; the
+    audio MD5 is unchanged.
+- **Skills touched:** podcast-clip (SKILL.md, style-schema.md, scripts), reel-recut (overlays in
+  `build_reel.py`, spec.md, SKILL.md); `scripts/setup.py`.
+
+## 2026-12-07 — Clip styles and enhancements, phase 6 (charts, planner, podcast@2, clip 5 v5)
+
+- **Charts:** `podcast-clip/scripts/render_chart.py` (matplotlib, bar/line, alpha ProRes 4444
+  takeover). It refuses to render without a source name, URL and date. FRED did not answer from
+  this machine, so the demo chart uses the NBER recession chronology.
+- **Planner:** `plan_enhancements.py` maps every visual change, lists the gaps longer than 5 s,
+  and proposes punches, cards, charts and B-roll to fill them (`enhance.json` + a table for
+  approval).
+- **podcast@2** (personal style): punch-ins, B-roll, cards and charts on; stronger grade
+  (+0.9 stop of gamma; black stays at 16); hook joined with a hard cut; ends on the payoff;
+  title at the top; up to 4 takeovers; −14.5 LUFS / −1 dBTP. A podcast@1 rebuild stays
+  bit-identical.
+- **Clip 5 v5** delivered on the local canvas. Acceptance, measured on the MP4:
+  - longest stretch without a visual change: 4.2 s;
+  - −14.7 LUFS, −1.5 dBTP;
+  - first word at 0.07 s; file ends 0.25 s after the last word;
+  - no element midpoint covers a face;
+  - video-qa: PASS_WITH_WARNINGS, 0 high / 0 medium; v4's dead-air HIGH and MEDIUM are gone.
+- **Caught on the way:**
+  - The true peak came out at −0.9 dBTP because the AAC encode overshot. The loudness pass now
+    aims 0.5 dB under the ceiling and checks the encoded file.
+  - A punch added to the plan never reached the render, because the cached vertical was reused.
+    The vertical now has an input key.
+  - The top title sat on the guest's eyes. The build now warns about this from the face track,
+    and clip 5 keeps `banner_cy` 1170.
+  - The QA manifest's `overlay` events were rejected by video-qa's schema. They are now
+    `graphic` events.
+- **Skills touched:** podcast-clip (`build_clip.py`, `render_chart.py`, `plan_enhancements.py`,
+  `style.py`, SKILL.md, style-schema.md), reel-recut (`build_reel.py` manifest events).
+
+## 2026-12-07 — Clip styles and enhancements, phase 7 (housekeeping)
+
+- **Docs updated:**
+  - ARCHITECTURE: styles/, tools/hyperframes, the podcast-clip graphics lane, a "Clip styles"
+    section, dependencies.
+  - video-edit-pipeline: routing rows for styles, the planner, cards and charts.
+  - SETUP § 7b: HyperFrames cards and charts, each with a CHECK and a FIX, run on this machine.
+  - podcast-clip requirements.
+- **Tests:** `scripts/tests/test_styles_and_overlays.py`, 13 offline tests:
+  - style validation (unknown key, wrong type, bad choice, missing key → default + warning,
+    features not built must stay off);
+  - the `extends` merge, latest-version refs, an extends loop;
+  - the shipped example being complete, and the schema doc being current;
+  - reel-recut overlay windows through pause removal (seconds, `at_word` with `n` and `lead`,
+    a start inside a cut, a duration clamped to the end);
+  - `plan_overlays`: word → piece timeline, the takeover cap, the charts gate.
+  A mutation check (mapping and cap broken on purpose) failed 2 tests as intended.
+- **Suite results:**
+  - `bash scripts/test.sh` stops on 3 failures in the scripts suite that MASTER_CONTEXT already
+    lists as Windows-only (symlink privilege ×2, 0600 file mode).
+  - The suites after it pass when run directly: editor 26, review canvas 14/14, video-qa typecheck
+    plus 47 pass / 1 live test skipped.
+- **BACKLOG:**
+  - T2 and T4 done.
+  - T7 in progress: tooling done; clips 1–4 are not rebuilt with `podcast@2` yet.
+  - T1 blocked: the cold-open line is lifted from the body and plays again there.
+  - T5 blocked: frame-mean luma reaches 85 on 2 of 5 samples at the approved "stronger" grade.
+  - T1 and T5 each need the user's call; the evidence is in each task.
+
+## 2026-12-07 — Clip 5 v6: reviewer notes on v5 (quote card, hook title, grade)
+
+- **User decisions:**
+  - T1: the hook line may repeat in the body.
+  - T5: the brightness is fine but +0.9 stop is a bit too bright, so `podcast@3` uses +0.7.
+  - Quote cards must make sense on their own and be useful, informational or inspiring;
+    "doubles or triples" was meaningless.
+  - Hook titles are the bold idea the speaker portrays ("A REAL RECESSION IS COMING"), not a
+    line from the description.
+  - Test files deleted; no commit yet.
+- **Changes:**
+  - Quote cards take a whole sentence of up to 20 words (sizes down to 60 px). The planner
+    only proposes whole sentences that don't open by pointing back.
+  - The templates' em dash before the attribution is gone. It broke the user's no-em-dash
+    rule and was in v5 too.
+  - Busy windows are mapped exactly through pause removal; the old 1.4x guess blocked a valid
+    punch.
+  - Takeovers are declared as intentional dark regions in the QA manifest.
+- **Clip 5 v6** on the local canvas, measured on the MP4:
+  - longest stretch without a visual change: 4.6 s;
+  - −14.7 LUFS, −1.5 dBTP;
+  - first word at 0.07 s; file ends 0.25 s after the last word;
+  - the title sits under the face;
+  - video-qa: PASS_WITH_WARNINGS, 0 high. Its one HIGH (black frames at the quote card's
+    opening) was cleared by the dark-region declaration.
+- **Tests:** 14 in `test_styles_and_overlays.py`, including the exact busy-window mapping and the
+  dark-region declaration.
+- **Skills touched:** podcast-clip (`build_clip.py`, `plan_enhancements.py`, `render_graphic.py`,
+  quote_card template, SKILL.md), reel-recut (`build_reel.py`, spec.md).
+
+## 2026-12-07 — Clip 5 v7: darker, meaning colors, punch-ins as cuts (podcast@4)
+
+- **Reviewer notes on v6:**
+  - darken one more step;
+  - color emphasized words by meaning (red / green / blue);
+  - the punch-ins "look kinda fake".
+- **podcast@4:**
+  - grade +0.5 stop;
+  - punch-ins as hard cuts at 1.12 (the most the 4K source gives without upscaling), held to
+    the speaker's next break (`hold_until: "pause"`, 1.2–3.5 s) and cut back inside that break;
+  - new caption colors `negative_color` / `positive_color` / `neutral_color`.
+  - Plans give `emphasis` and `punch` entries a `tone`. A toned word keeps its color while it is
+    the spoken word (reel-recut `captions[].tones`). The planner suggests a tone.
+- **Caught on the render:**
+  - **A missed sentence break.** The first hold rule needed a ≥ 0.25 s pause, and the break
+    after "wrong." is 0.13 s, so it held the full 3.5 s. It now falls back to the breath before
+    the next sentence, and counts a pause still going when the minimum hold ends.
+  - **A one-frame flash.** A cut back 0.04 s before a camera cut flashed one frame of the wider
+    framing (scene detect: 56.417 and 56.458). Now a cut back within 0.6 s of a camera cut
+    holds to it, and a hard cut in waits 0.6 s after one. The rebuild shows only 56.458.
+- **v7 measured:**
+  - longest stretch without a visual change 4.6 s;
+  - −14.7 LUFS / −1.5 dBTP;
+  - all 6 toned words in their exact colors (pixel counts, no yellow);
+  - Y 75 vs v6's 81 on the same frame;
+  - video-qa PASS_WITH_WARNINGS, 0 high.
+- **Tests:** 15 in `test_styles_and_overlays.py`.
+- **Skills touched:** podcast-clip (`style.py` schema, `build_clip.py`, `plan_enhancements.py`,
+  SKILL.md, style-schema.md, examples), reel-recut (`build_reel.py` tones, spec.md).
+
+## 2026-12-07 — Meaning colors removed after the v7 review
+
+- **Reviewer on v7:** keep the darker grade and the cut punch-ins; drop the red / green / blue
+  emphasis colors. v7 was not re-rendered (asked for), so the delivered v7 still shows them.
+- **Removed:** the `captions.negative_color` / `positive_color` / `neutral_color` style keys,
+  `tone` on plan `emphasis` and `punch` entries (`tone_marks`), reel-recut `captions[].tones`,
+  and the planner's tone guess. Emphasis words are back to the accent color. A leftover `tone`
+  in an old plan is ignored.
+- **Tests:** 14 in `test_styles_and_overlays.py` (the tone test went with the feature).
+- **Skills touched:** podcast-clip (`style.py`, `build_clip.py`, `plan_enhancements.py`,
+  SKILL.md, style-schema.md, examples), reel-recut (`build_reel.py`, spec.md).

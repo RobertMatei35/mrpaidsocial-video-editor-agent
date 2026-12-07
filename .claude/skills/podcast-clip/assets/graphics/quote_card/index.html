@@ -1,0 +1,95 @@
+<!doctype html>
+<!-- quote_card (takeover): the brand dark fills the frame; 2-20 words (one whole sentence) are revealed one by one under a
+     large quote mark, optional attribution. Rendered by scripts/render_graphic.py (see number_card
+     for the mechanics). `highlight` = words drawn in the accent (comma-separated). -->
+<html lang="en" data-composition-variables='[
+  {"id":"text","type":"string","label":"Quote (2-20 words)","default":"A recession is the great reset"},
+  {"id":"highlight","type":"string","label":"Accent words, comma-separated","default":"reset"},
+  {"id":"attribution","type":"string","label":"Who said it","default":""},
+  {"id":"word_s","type":"number","label":"Seconds between words","default":0.11},
+  {"id":"duration","type":"number","label":"Seconds on screen","default":3.0},
+  {"id":"fade_s","type":"number","label":"Takeover fade seconds","default":0.15},
+  {"id":"accent","type":"color","label":"Accent","default":"#4DA3FF"},
+  {"id":"text_color","type":"color","label":"Text","default":"#FFFFFF"},
+  {"id":"muted","type":"color","label":"Muted","default":"#8A8F98"},
+  {"id":"dark","type":"color","label":"Background","default":"#14171C"},
+  {"id":"card_w","type":"number","label":"Content width px","default":720},
+  {"id":"cy","type":"number","label":"Content centre y px","default":800},
+  {"id":"w_quote","type":"number","label":"Quote weight","default":800},
+  {"id":"w_attr","type":"number","label":"Attribution weight","default":700},
+  {"id":"uppercase","type":"boolean","label":"Uppercase","default":true}
+]'>
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=1080, height=1920" />
+  <script src="gsap.min.js"></script>
+  <style>
+    @font-face { font-family: "StyleFont"; src: url("font.ttf"); font-weight: 100 900; }
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    html, body { width: 1080px; height: 1920px; overflow: hidden; background: transparent; }
+    #root { position: relative; width: 1080px; height: 1920px; font-family: "StyleFont", sans-serif; }
+    #host { position: absolute; left: 0; top: 0; width: 1080px; height: 1920px; }
+    #bg { position: absolute; left: 0; top: 0; width: 1080px; height: 1920px; opacity: 0; }
+    #card { position: absolute; left: 50%; text-align: center; opacity: 0; }
+    #mark { font-size: 240px; line-height: 0.8; height: 130px; }
+    #quote { line-height: 1.1; letter-spacing: -0.01em; }
+    #quote span { display: inline-block; opacity: 0; margin: 0 0.12em; }
+    #attr { font-size: 40px; letter-spacing: 0.04em; margin-top: 40px; opacity: 0; }
+  </style>
+</head>
+<body>
+  <div id="root" data-composition-id="quote-card" data-start="0" data-duration="3" data-width="1080" data-height="1920">
+    <div id="host" class="clip" data-start="0" data-duration="3" data-track-index="0">
+      <div id="bg"></div>
+      <div id="card"><div id="mark">&ldquo;</div><div id="quote"></div><div id="attr"></div></div>
+    </div>
+  </div>
+  <script>
+    (function () {
+      var v = window.__hyperframes.getVariables();
+      var D = Number(v.duration), F = Number(v.fade_s);
+      var norm = function (w) { return w.toLowerCase().replace(/[^a-z0-9']/g, ""); };
+      var hi = String(v.highlight).split(",").map(norm).filter(Boolean);
+      var words = String(v.text).trim().split(/\s+/);
+      var bg = document.getElementById("bg"), card = document.getElementById("card");
+      var quote = document.getElementById("quote"), mark = document.getElementById("mark"), attr = document.getElementById("attr");
+      var n = words.length;
+      var size = n <= 3 ? 124 : n <= 5 ? 108 : n <= 8 ? 92 : n <= 12 ? 78 : n <= 16 ? 68 : 60;
+      bg.style.background = v.dark;
+      card.style.width = v.card_w + "px";
+      card.style.marginLeft = -v.card_w / 2 + "px";
+      mark.style.color = v.accent;
+      mark.style.fontWeight = v.w_quote;
+      quote.style.fontSize = size + "px";
+      quote.style.fontWeight = v.w_quote;
+      var spans = words.map(function (w) {
+        var s = document.createElement("span");
+        s.textContent = v.uppercase ? w.toUpperCase() : w;
+        s.style.color = hi.indexOf(norm(w)) >= 0 ? v.accent : v.text_color;
+        quote.appendChild(s);
+        return s;
+      });
+      if (v.attribution) {
+        attr.textContent = (v.uppercase ? String(v.attribution).toUpperCase() : v.attribution);
+        attr.style.color = v.muted;
+        attr.style.fontWeight = v.w_attr;
+      } else {
+        attr.style.display = "none";
+      }
+      card.style.top = (v.cy - card.offsetHeight / 2) + "px";
+      var Q = function (t) { return Math.round(t * 1000) / 1000; };
+      var tl = gsap.timeline({ paused: true });
+      tl.fromTo(bg, { opacity: 0 }, { opacity: 1, duration: F, ease: "none" }, 0);
+      tl.fromTo(card, { opacity: 0 }, { opacity: 1, duration: 0.2, ease: "none" }, Q(F * 0.5));
+      spans.forEach(function (s, i) {
+        tl.fromTo(s, { opacity: 0, y: 28 }, { opacity: 1, y: 0, duration: 0.22, ease: "power3.out" }, Q(F + 0.05 + i * Number(v.word_s)));
+      });
+      if (v.attribution) tl.fromTo(attr, { opacity: 0 }, { opacity: 1, duration: 0.3 }, Q(F + 0.15 + spans.length * Number(v.word_s)));
+      tl.to(card, { opacity: 0, duration: 0.2, ease: "power2.in" }, Q(D - F - 0.1));
+      tl.to(bg, { opacity: 0, duration: F, ease: "none" }, Q(D - F));
+      window.__timelines = window.__timelines || {};
+      window.__timelines["quote-card"] = tl;
+    })();
+  </script>
+</body>
+</html>

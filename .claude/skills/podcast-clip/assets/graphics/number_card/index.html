@@ -1,0 +1,91 @@
+<!doctype html>
+<!-- number_card (takeover): the brand dark fills the frame, a figure counts up to its value, an
+     accent bar and a label under it. Rendered by scripts/render_graphic.py, which copies this
+     folder, sets every data-duration, adds gsap.min.js + font.ttf and passes the style's brand
+     block and the card input as --variables. render --format mov = ProRes 4444: the background
+     fades in from / out to the picture under it (alpha), opaque while the card holds. -->
+<html lang="en" data-composition-variables='[
+  {"id":"value","type":"number","label":"Figure","default":20},
+  {"id":"decimals","type":"number","label":"Decimals","default":0},
+  {"id":"prefix","type":"string","label":"Before the figure","default":""},
+  {"id":"suffix","type":"string","label":"After the figure","default":""},
+  {"id":"label","type":"string","label":"Label (up to three short lines)","default":"years without a real recession"},
+  {"id":"count_s","type":"number","label":"Count-up seconds","default":1.0},
+  {"id":"duration","type":"number","label":"Seconds on screen","default":3.0},
+  {"id":"fade_s","type":"number","label":"Takeover fade seconds","default":0.15},
+  {"id":"accent","type":"color","label":"Accent","default":"#4DA3FF"},
+  {"id":"text","type":"color","label":"Text","default":"#FFFFFF"},
+  {"id":"dark","type":"color","label":"Background","default":"#14171C"},
+  {"id":"card_w","type":"number","label":"Content width px","default":720},
+  {"id":"cy","type":"number","label":"Content centre y px","default":800},
+  {"id":"w_title","type":"number","label":"Figure weight","default":800},
+  {"id":"w_label","type":"number","label":"Label weight","default":700},
+  {"id":"uppercase","type":"boolean","label":"Uppercase label","default":true}
+]'>
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=1080, height=1920" />
+  <script src="gsap.min.js"></script>
+  <style>
+    @font-face { font-family: "StyleFont"; src: url("font.ttf"); font-weight: 100 900; }
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    html, body { width: 1080px; height: 1920px; overflow: hidden; background: transparent; }
+    #root { position: relative; width: 1080px; height: 1920px; font-family: "StyleFont", sans-serif; }
+    #host { position: absolute; left: 0; top: 0; width: 1080px; height: 1920px; }
+    #bg { position: absolute; left: 0; top: 0; width: 1080px; height: 1920px; opacity: 0; }
+    #card { position: absolute; left: 50%; display: flex; flex-direction: column; align-items: center; opacity: 0; }
+    #num { line-height: 1; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    #bar { width: 150px; height: 12px; border-radius: 6px; margin: 34px 0 30px; transform: scaleX(0); }
+    #label { font-size: 58px; line-height: 1.12; text-align: center; letter-spacing: 0.01em; opacity: 0; }
+  </style>
+</head>
+<body>
+  <div id="root" data-composition-id="number-card" data-start="0" data-duration="3" data-width="1080" data-height="1920">
+    <div id="host" class="clip" data-start="0" data-duration="3" data-track-index="0">
+      <div id="bg"></div>
+      <div id="card"><div id="num"></div><div id="bar"></div><div id="label"></div></div>
+    </div>
+  </div>
+  <script>
+    (function () {
+      var v = window.__hyperframes.getVariables();
+      var D = Number(v.duration), dec = Number(v.decimals), F = Number(v.fade_s);
+      function fmt(x) {
+        var s = Number(x).toFixed(dec).split(".");
+        s[0] = s[0].replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+        return v.prefix + s.join(".") + v.suffix;
+      }
+      var bg = document.getElementById("bg"), card = document.getElementById("card");
+      var num = document.getElementById("num"), bar = document.getElementById("bar"), label = document.getElementById("label");
+      // ExtraBold digits run ~0.68 em wide: shrink a long figure so it stays inside the content width
+      var size = Math.min(280, Math.floor(v.card_w / (0.68 * fmt(v.value).length)));
+      bg.style.background = v.dark;
+      card.style.width = v.card_w + "px";
+      card.style.marginLeft = -v.card_w / 2 + "px";
+      num.style.fontSize = size + "px";
+      num.style.fontWeight = v.w_title;
+      num.style.color = v.accent;
+      bar.style.background = v.accent;
+      label.style.color = v.text;
+      label.style.fontWeight = v.w_label;
+      label.textContent = v.uppercase ? String(v.label).toUpperCase() : v.label;
+      num.textContent = fmt(v.value);  // measure at full width, then start the count from 0
+      card.style.top = (v.cy - card.offsetHeight / 2) + "px";
+      num.textContent = fmt(0);
+      var Q = function (t) { return Math.round(t * 1000) / 1000; };
+      var tl = gsap.timeline({ paused: true });
+      tl.fromTo(bg, { opacity: 0 }, { opacity: 1, duration: F, ease: "none" }, 0);
+      tl.fromTo(card, { opacity: 0, scale: 0.9 }, { opacity: 1, scale: 1, duration: 0.35, ease: "back.out(1.6)" }, Q(F * 0.5));
+      var c = { x: 0 };
+      tl.fromTo(c, { x: 0 }, { x: Number(v.value), duration: Number(v.count_s), ease: "power2.out",
+        onUpdate: function () { num.textContent = fmt(c.x); } }, Q(F * 0.5 + 0.1));
+      tl.fromTo(bar, { scaleX: 0 }, { scaleX: 1, duration: 0.4, ease: "power3.out" }, Q(F + 0.2));
+      tl.fromTo(label, { opacity: 0, y: 20 }, { opacity: 1, y: 0, duration: 0.3, ease: "power2.out" }, Q(F + 0.25));
+      tl.to(card, { opacity: 0, duration: 0.2, ease: "power2.in" }, Q(D - F - 0.1));
+      tl.to(bg, { opacity: 0, duration: F, ease: "none" }, Q(D - F));
+      window.__timelines = window.__timelines || {};
+      window.__timelines["number-card"] = tl;
+    })();
+  </script>
+</body>
+</html>
