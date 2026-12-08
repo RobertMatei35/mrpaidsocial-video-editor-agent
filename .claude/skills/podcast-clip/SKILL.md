@@ -46,6 +46,7 @@ static weights need matplotlib and fontTools (SETUP.md § 7b). No paid API. Ever
   clipNN/audio16.wav          16 kHz mono of the segment (offset fitting, silence detection)
   clipNN/words.json           whisper.cpp word JSON of audio16.wav (segment seconds)
   clipNN/faces.json           track_faces.py output
+  clipNN/post_kit.json        the post text (TikTok caption, YouTube title + description) and its check
   renders/<slug>-<version>.mp4    deliverables (never overwritten: bump `version`)
   review/  _qa/  covers/  posting.md
 ```
@@ -84,8 +85,14 @@ static weights need matplotlib and fontTools (SETUP.md § 7b). No paid API. Ever
    (`sheet.py video.mp4 out.png t1 t2 …`), loudness (ebur128), then `video-qa`. Map a render time
    back to the source with `outmap.py <project> clipNN --src t`.
 8. **Deliver** on the review canvas (`video-review-canvas`, every version beside the last),
-   make the cover with `make_cover.py`, and add the clip to the project's post kit with a
-   source credit.
+   make the cover with `make_cover.py`, and add the clip to the project's post kit: its heading,
+   video and cover lines by hand, then the **post text** from `clipNN/post_kit.json`, following
+   [references/post-kit.md](references/post-kit.md): `post_kit.py inputs` →
+   core claim → one searchable primary keyword, spoken in the clip → a TikTok caption (the
+   keyword in the first 80 chars, 150–300 chars, 3–5 tags) and a separate YouTube Shorts title
+   (3–6 words, keyword in the first 40 chars, adds to the on-screen title) and description (with
+   the source credit) → `post_kit.py check`, which refuses unsupported numbers and quotes, bait,
+   banned tags and text that repeats the hook title, and only then writes the clip's block.
 
 ## plan.json
 
@@ -116,7 +123,7 @@ fractions of the 16:9 source.
 | `caption_words` | project-relative episode word list (default `source/auto-words.json`) |
 | `punch` `[{word\|t, n?, near?, scale?, piece?}]` | punch-ins by hand (style `punch_in` must be enabled); without the key, the style's automatic proposal. `[]` = none. See "Punch-ins and overlays" |
 | `inserts` `[{word\|t, duration, source, from\|media, src?, fit?, source_url, …}]` | B-roll over the picture on a spoken word (style `broll` must be enabled). See "B-roll inserts" |
-| `posting` | the posting kit inserts write their source lines into (default `posting.md`) |
+| `posting` | the posting kit inserts write their source lines and `post_kit.py` the post text into (default `posting.md`) |
 | `overlays` `[{media, word\|t, n?, near?, lead?, piece?, duration, fade, x, y, scale}]` | graphics over the finished clip: a PNG or a video with alpha (project-relative path) placed at a spoken word. `duration` = output seconds (a video defaults to its own length); a `render_graphic.py` card takes `fade: 0`. See "Graphic cards" |
 
 **Shots** (`start`, `end` in segment seconds, matching the source's camera cuts):
@@ -145,7 +152,7 @@ turns them on needs the reviewer's yes; show an A/B first.
   over `in_s` before the onset (0 = a hard punch cut), holds for `hold_s`, then eases out over
   `out_s`.
 - **Cut, don't bounce.** A 0.15 s zoom in, a 1 s hold and a 0.35 s zoom out read as a digital
-  zoom; the reviewer called it fake. `podcast@4` cuts in on the word (`in_s` 0) at 1.12, holds
+  zoom; the reviewer called it fake. The reviewer's style cuts in on the word (`in_s` 0) at 1.12, holds
   until the speaker's next break (`hold_until: "pause"`, at least `hold_s`, at most
   `max_hold_s`), and cuts back in the middle of that break (`out_s` 0). It reads like a second
   camera. The break is the first pause ≥ `pause_s`, else the short breath before the next
@@ -315,6 +322,15 @@ segments to find the cuts. Check frames across the whole window you'll use: clos
 hand of the speaker entering the frame. Slow the window (`from.rate` ≈ 0.75) instead of reusing
 footage, and don't use the same seconds twice.
 
+- **Check the words too, not only the frames.** A window just past a clip's range looked silent on
+  the frame sheet (hand on chin), but the transcript had the listener saying "Yeah, it's really
+  made me think about…" over it. Print the words across the window (`print_words.py`) and drop it
+  if any are the listener's. End a window before the listener's next word starts.
+- **Budget the windows for the whole project before planning clips.** An episode has few silent
+  listening shots and wide shots. List them all once: the start of each downloaded segment, and the
+  footage inside the plans' `cuts`. Then give each clip its own seconds. A side angle of the
+  speaker talking is not a cutaway, even when the shot detector calls it "wide".
+
 ## The look: styles
 
 Every look value (canvas, palette, font, caption size/position/paging, caption bed, title, hook
@@ -383,7 +399,9 @@ The rule then changes in that version only; older versions keep reproducing thei
   reused. The vertical now carries a key of everything it is made from.
 - **Measure "a visual change every N seconds" on the render, not from the plan.** List scene
   cuts (ffmpeg `select='gt(scene,0.18)'`), overlay and insert edges and punch onsets, sort, and
-  take the largest gap. A plan approved with one gap the planner still flagged
+  take the largest gap. A scene detect alone misses the punch-ins (a 1.12 hard cut scores under
+  0.06) and over-counts gestures at 0.03, so take the punch and insert times from the build's
+  `punches.json` / `inserts.json` and only the camera cuts from the detector. A plan approved with one gap the planner still flagged
   (`left_after_recommended`) shipped a 7.7 s stretch between two inserts; a punch on a stressed
   word in the middle fixed it. Close every flagged gap before the build.
 
@@ -429,7 +447,15 @@ The rule then changes in that version only; older versions keep reproducing thei
   pause removal shortens a window authored in source time.
 - **ffmpeg `tpad=start` after a concat adds frames without shifting later timestamps**;
   re-stamp with `setpts=N/(FPS*TB)` (already done in the reframe) or the vertical comes out short.
-- End a clip on a complete line: a trailing "Okay" orphans a caption (QA HIGH).
+- End a clip on a complete line: a trailing "Okay" orphans a caption (QA HIGH). A host's
+  interjection inside a long pause ("Wow.") does the same once pause removal shortens it: `drop` it.
+- **Rebuilding a version nobody has seen yet.** The finish refuses to overwrite the render and
+  reel-recut's `_reel_work/cuts-<slug>-<version>/` base. When the first render was only checked by
+  you, move both to `_qa/drafts/` and rebuild, so the reviewer's first version is still v1. Once a
+  version is on the canvas, bump `version` instead.
+- When a word runs straight into the next one ("invisible.Like"), end `range` at the envelope's
+  minimum between them and `drop` the next word's caption. Check the render's last 0.3 s is
+  silence (≤ -50 dB), not the next word's onset.
 - A title that only fits by dropping below the banner's minimum size runs past `safe_width`
   (reel-recut warns): break it into three shorter lines.
 - New covers for every version that changes the title or the frame (`make_cover.py`).

@@ -194,11 +194,17 @@ Status values: `todo` · `in_progress` · `blocked` · `done`
 - evidence: —
 
 ## T10 — YouTube title in the post kit
-- priority: 10 · effort: low · status: todo · blocked_by: —
+- priority: 10 · effort: low · status: done · blocked_by: —
 - why: top podcast Shorts use 3–6 word all-caps titles in second person or alarm ("A RECESSION IS
   COMING!", "YOUR CHARGER IS SPYING ON YOU"); the post kit has no YouTube title field.
-- change: add `yt_title` (3–6 words, caps) per clip to `posting.md`, separate from the burned-in title.
-- files: post-kit template / `posting.md`.
+- change: the YouTube title is `youtube.title` in each `clipNN/post_kit.json` (with its own
+  description), separate from the burned-in title; `post_kit.py check` enforces ≤ 6 words, ALL CAPS
+  with `title_case: "upper"`, keyword in the first 40 chars, not a restatement of the hook title,
+  and writes it into the clip's block in `posting.md`.
+- files: `podcast-clip/scripts/post_kit.py`, `podcast-clip/references/post-kit.md`, `posting.md`.
 - acceptance:
-  - [ ] every clip in the next post kit has a `yt_title` of 3–6 words
-- evidence: —
+  - [x] every clip in the next post kit has a YouTube title of 3–6 words
+- evidence (2026-12-08): tool and tests done (`scripts/tests/test_post_kit.py`, 11 pass). Trial on one
+  delivered clip: `THE $5 CHALLENGE THAT MADE $650` (6 words, 31 chars) passed, written to a scratch
+  posting file only. Then the whole 5-clip kit of the 2026-12-08 project: titles of 6, 5, 6, 6 and 5
+  words (24–34 chars), all five `post_kit.py check` PASS, written into its `posting.md`.

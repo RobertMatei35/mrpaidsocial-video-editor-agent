@@ -914,3 +914,71 @@ and the docs/test pass) are still to come.
   two or three titles offered with the plan. Also in MASTER_CONTEXT.
 - Deleted the undelivered clip 5 drafts (v6-draft1, v6-draft2, v7-draft1) and their reel-recut
   work folders.
+
+## 2026-12-07 — Podcast styles merged down to v1 and v2
+
+- The user kept two looks: `podcast@1` (frozen original) and the approved look, renamed
+  `podcast@2`. The old v2, v3 and v4 (one per review round) were merged into one `v2.json`
+  that extends `podcast@1` directly. Its resolved values match the old v4's exactly (checked
+  with `style.load`). The old files were deleted.
+- Clip 5's live plan now names `podcast@2`. The archived `plan-v5.json` / `plan-v6.json` name
+  the deleted intermediate looks, so v5 and v6 cannot be rebuilt exactly.
+- SKILL.md no longer names a personal style version in the punch-in rule.
+
+## 2026-12-08 — Five podcast@2 clips from one episode, delivered v1 on the local canvas
+
+**Done:** five 9:16 clips (48-84 s) from a DOAC interview, built with podcast-clip in podcast@2: cold-open hooks
+under titles the user picked, 3-14 hand-placed punch-ins per clip, 10 cutaways from other seconds of the episode
+(silent listening shots and a contained wide of the room, slowed 0.75), one official-page capture, four HyperFrames
+cards (one quote, three numbers), covers and a post kit with source credits. Local review canvas on its own port, so
+the previous project's canvas stays up. Everything was local and free.
+
+**Verification on the renders:** frames at every hook, cutaway, card and ending; -14.5 to -14.6 LUFS and true peak
+≤ -1.4 dBTP measured with ebur128 on the MP4s; video-qa (local layers) PASS_WITH_WARNINGS on all five, only the
+expected karaoke-page `caption_mismatch` lows; the largest stretch without a visual change is 5.4 s, plus 6.2 s on
+one clip's payoff line, kept on the speaker's face.
+
+**Found and fixed before delivery:** the hook title on the speaker's eyes in two clips (moved to the chest); a
+title too wide for the safe width (three lines); the next sentence's first word ("Like") leaking into the captions
+at a hook end and a clip end (dropped; the audio tail measured silent); a host "Wow." left captioned after pause
+removal (QA HIGH, dropped); a listening window where the frames looked silent but the transcript had the host
+talking (replaced); cutaways closer than `broll.min_gap_s` (the build refused, moved).
+
+**Lessons (in podcast-clip):** check listening windows against the words, not only frames; budget the episode's few
+silent windows across all clips before planning; measure gaps from the build receipts plus camera cuts, since a
+1.12 punch-in barely registers on a scene detect; rebuild an unseen v1 by moving the draft render and the reel-recut
+cut base aside instead of bumping the version.
+
+## 2026-12-08 — Post text: TikTok caption + YouTube Shorts title/description, checked
+
+From a caption research guide the user supplied (platform data Dec 2026). Before this, the post kit
+was one hand-written caption per clip for TikTok and Reels, about 600 chars, usually with the
+topic word in sentence two or three. There was no YouTube title or description and nothing was
+checked.
+
+- **podcast-clip `references/post-kit.md`** (new): core claim → one searchable primary keyword,
+  spoken in the clip → TikTok caption (keyword in the first 80 chars, 150–300 chars, 3–5 tags, one
+  real question) and a separate YouTube title (3–6 words, keyword in the first 40, adds to the
+  on-screen title) and description (credit line, 3 tags). Hook types, bait list, hashtag formula,
+  clickbait guard, measurement plan, sources. The worked example is anonymised and passes the check.
+  The guide's own example did not (its caption keyword was missing from the first 80 chars).
+- **`scripts/post_kit.py`** (new): `inputs` prints the heard transcript (reel-recut words minus
+  plan cuts), the hook title, the spoken hook, the payoff, speaker/show from `plan.people` and
+  `info.json`, and the numbers said, then writes a skeleton `clipNN/post_kit.json`. `check` runs the
+  hard checks: keyword windows, numbers (digits and number words) and quotes against the
+  transcript, limits, bait, banned tags, similarity to the hook title and between platforms, and
+  `strict_copy` for no emoji / em dash. Only a pass writes a `post-text:clipNN` block into
+  `posting.md`, before the sources block. Stdlib only.
+- `scripts/tests/test_post_kit.py`: 11 offline tests pass. The suite's 3 setup/review-server
+  failures were already there before this change (Windows symlink privilege, file mode 0600).
+- Trial on a delivered clip: the old caption fails (keyword not in 80 chars, 620 chars). A new kit
+  passed with one kept warning ("challenge" is not spoken), written to a scratch posting file
+  only. The project's delivered `posting.md` was not changed.
+- BACKLOG T10 in progress (tool done; acceptance needs a whole shipped kit). MASTER_CONTEXT: ALL
+  CAPS titles, `strict_copy`, Reels reuse the TikTok caption.
+- Same day, user said yes: all five clips of the project now have post text from `post_kit.json`
+  (strict_copy, ALL CAPS titles). All pass; one warning kept ("$5 challenge" is not said word for
+  word). The old hand-written captions were removed from `posting.md`; a copy of the file as it
+  was is in the project's `_qa/posting-before-post-kit.md`. Captions run 249–298 chars, against
+  about 600 before. The checker read "write one to" as the number 1; a lone "one" no longer
+  counts as a number (test added). BACKLOG T10 done.

@@ -96,7 +96,11 @@ SETUP.md                   # every tool + API with a CHECK and a FIX
   inserts, cards, charts), approved by the user, then copied into the plan. Cards are
   HyperFrames compositions rendered to alpha ProRes 4444, and charts are matplotlib frames to
   the same format. Both play as full-screen takeovers with the captions on top, and each one's
-  source line is written into the project's posting kit.
+  source line is written into the project's posting kit. The post text (TikTok caption, YouTube
+  Shorts title and description) is one `clipNN/post_kit.json` per clip, written from the clip's
+  heard transcript and checked by `post_kit.py` (keyword placement, numbers and quotes against the
+  transcript, platform limits, bait) before it writes the clip's block into the posting kit
+  (`references/post-kit.md`).
 - **Multi-take screen + camera + mic recordings** → `arcads-video-edit` (EDL base cut the
   reviewer locks, then a motion-graphics pass).
 - **Event/conference/travel recap with spoken takes + supplied B-roll** → `recap-video`
