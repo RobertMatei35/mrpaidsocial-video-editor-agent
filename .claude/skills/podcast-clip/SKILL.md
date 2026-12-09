@@ -131,8 +131,10 @@ fractions of the 16:9 source.
 - `crop: [cx, top, h(, cx_end)]`: a 9:16 window; `h` 1.0 = full height (the default framing);
   a 4th value slides the window with an ease. With `faces.json` the lazy camera overrides `cx`
   (`lock: true` keeps the fixed crop; `follow: true` tracks closely when the source camera pans).
-- `fit: 0.68` (or `true` = the style's `reframe.close_up_fit`): a wider window for a close-up
-  camera (smaller face), dark band under it.
+- `fit: true` marks the source's close-up camera. The style's `reframe.close_ups` decides the
+  framing: `full` = the plain full-height 9:16 crop, picture to the bottom; `fit` = a wider window
+  (`true` = `reframe.close_up_fit`, or the shot's own number, e.g. 0.68) over a dark band. Either
+  way a close-up takes no punch-in.
 - `stack: [[cx, top, h], [cx, top, h]]`: two 9:8 panels, top and bottom (a two-shot dialogue).
 - `wide: [x0, x1, top]`: a source graphic too wide for 9:16, shown at full height scaled to
   the canvas width on the dark, with `ease_in` / `ease_out` zooms (0.5 s) from the neighbours.
@@ -160,7 +162,7 @@ turns them on needs the reviewer's yes; show an A/B first.
   the wider framing, so the punch now holds to the camera cut instead. A hard cut in waits 0.6 s
   after a camera cut. `punches.json` records each hold. Check every cut on the render with a
   scene detect (`select='gt(scene,0.03)'`): one change per intended cut, landing between words.
-- **Only on plain 9:16 crop shots.** Never on `fit` close-ups (they exist to show a tight camera
+- **Only on plain 9:16 crop shots.** Never on close-ups (`fit` shots: the camera is already tight,
   WIDER), stacks, wide or panels shots. Never within 0.05 s of a camera cut, across a plan cut, or
   under a plan overlay or insert. A dropped punch prints its reason.
 - **Scale.** Capped by `reframe.max_punch` AND by the source window: the cropped 4K window
@@ -370,9 +372,17 @@ Reviewer-approved rules this lane follows (keep them unless the reviewer changes
 style version can replace a rule only with the reviewer's yes, after an A/B render of the change.
 The rule then changes in that version only; older versions keep reproducing their clips.
 
-- Full-height 9:16 crop by default, whole head in frame. A source close-up gets a WIDER window
-  (`fit`), not a zoom. Punch-ins are a style switch: off in the first look, and turned on only
-  after an A/B render.
+- Full-height 9:16 crop by default, whole head in frame. A source close-up is never zoomed
+  further (no punch-in on it).
+- **Close-ups run picture to the bottom (reviewer rule, 2026-12-09).** The wider close-up window
+  left a flat dark band under the picture (~330 px plus a 340 px fade) whenever the source cut to its
+  close-up camera, up to a third of a clip. The reviewer read it as a grey glitch. An A/B of a full-height
+  crop against a narrower band picked the full-height crop. It matches how the show's own channel
+  cuts the same camera (face about 0.4 of the frame height, eyes about a third of the way down).
+  Styles from then on set `reframe.close_ups: "full"`; older versions keep `"fit"` and reproduce
+  their clips. A layout choice that leaves part of the frame empty needs the reviewer's yes on an
+  A/B, not an editor's judgment that it "blends in".
+- Punch-ins are a style switch: off in the first look, and turned on only after an A/B render.
 - Reframes are rare and smooth: one crop per camera shot, changes only at the source's camera
   cuts, in-shot moves eased. Pause removal only shortens real pauses (> 0.6 s → 0.3 s); 24
   jump cuts in a clip read as "rough reframes", 4–8 did not.

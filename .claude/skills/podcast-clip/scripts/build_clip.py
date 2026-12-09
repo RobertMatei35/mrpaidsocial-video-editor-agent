@@ -419,8 +419,12 @@ def pieces_of(plan):
 
 
 def fit_of(shot):
-    """A shot's close-up window aspect: its own number, the style's close_up_fit for "fit": true."""
+    """A close-up shot's window aspect when it is drawn wider over a dark band: its own number, the
+    style's close_up_fit for "fit": true. None for any other shot, and for every shot when the style
+    frames close-ups full height (reframe.close_ups "full"); "fit" still marks it a close-up."""
     f = shot.get("fit")
+    if not f or ST["reframe"]["close_ups"] == "full":
+        return None
     if f is True:
         return ST["reframe"]["close_up_fit"]
     return f or None
@@ -462,8 +466,9 @@ def find_word(said, ref, what="word"):
 
 
 def plain_crop(shot):
-    """A shot a punch-in may zoom: a 9:16 crop, not a fit close-up, stack, wide or panels layout."""
-    return bool(shot) and "crop" in shot and not fit_of(shot) and not any(
+    """A shot a punch-in may zoom: a 9:16 crop, not a close-up ("fit", however the style frames it:
+    a punch would tighten a camera that is already tight), stack, wide or panels layout."""
+    return bool(shot) and "crop" in shot and not shot.get("fit") and not any(
         k in shot for k in ("stack", "wide", "panels"))
 
 

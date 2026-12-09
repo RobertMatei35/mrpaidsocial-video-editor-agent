@@ -1017,3 +1017,22 @@ limit.
 **Tests:** `scripts/tests/test_listener_check.py` (5, measure mocked), plus the style and
 post-kit suites: 30 pass. Docs: podcast-clip SKILL.md (rules list, listening-shot section),
 `styles/podcast/README.md`, MASTER_CONTEXT hard rule, ARCHITECTURE.
+
+## 2026-12-09 — Close-ups run picture to the bottom (podcast-clip)
+
+The reviewer asked about a grey band under the picture (clip 1, 0:42-0:45, and in other clips).
+Root cause: the close-up framing. A shot marked `fit` (the source's close-up camera) was drawn in a
+wider 0.68 window that, scaled to the canvas width, is only ~1590 px tall; the rest was the brand dark
+with a 340 px fade. This had been kept after the 2026-12-04 "no blank band" note on the editor's
+judgment that it blended in, never as an A/B. A reference clip from the show's own channel frames the
+same camera as a plain full-height crop (face ~0.4 of the frame height, the same as our crop). A/B on
+clip 1 (v3a full height, v3b a 0.60 window): the reviewer picked v3a. No clip re-edited (reviewer's call).
+
+- New style key `reframe.close_ups` (`full` | `fit`, default `full`): `fit` on a shot now only marks
+  the close-up camera; the style decides the framing. A close-up never takes a punch-in either way.
+- `styles/podcast/v1.json` pins `"fit"` (v2 inherits), so delivered clips still rebuild exactly;
+  new `podcast@3` = v2 + `"full"`. A scratch rebuild of clip 1 with podcast@3 is pixel-identical to v3a.
+- Skill, schema, style README and MASTER_CONTEXT updated; `scripts/tests/test_close_ups.py`.
+
+Lesson: a layout that leaves part of the frame empty needs the reviewer's yes on an A/B; "it blends
+in" is the editor's guess, and the reviewer found it in every clip.

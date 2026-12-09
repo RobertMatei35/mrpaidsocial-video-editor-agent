@@ -31,7 +31,8 @@ built with.
 - Colors are a brand name (`"accent"`, `"text"`, `"dark"`, `"muted"`, `"stroke"`) or `#RRGGBB`.
 - A clip's plan can override a few values for that clip only: `banner_cy`, `banner_end`,
   `safe_width`, `hold`, `end_fade`, `min_pause`, `last_caption_hold`, a tag's `cy`/`dur`, a shot's
-  `fit` (a number; `true` means the style's `reframe.close_up_fit`), `ease_in`/`ease_out`,
+  `fit` (marks the source's close-up camera; with `reframe.close_ups: "fit"` a number is its window
+  aspect and `true` the style's `reframe.close_up_fit`; with `"full"` it only marks it), `ease_in`/`ease_out`,
   `caption_cy`, a punch's `scale` (still capped by `reframe.max_punch`).
 - `python scripts/style.py resolve <ref> [--project DIR]` prints the resolved style;
   `style.py example` the example; `style.py doc` regenerates the table below.
@@ -69,7 +70,8 @@ the card renderer (`render_graphic.py` → `graphics/<id>.mov`), `charts` = the 
 | `safe_zone.safe_width` | int | `760` | finish, graphics | widest any text runs, centred (plan.safe_width overrides) |
 | `safe_zone.button_column_x` | int | `900` | graphics | x where the right-hand button column starts; a card stays left of it |
 | `reframe.camera` | str | `"lazy"` | reframe | lazy = face-tracked, moves only when the face leaves a dead zone; fixed = the plan's crop only (one of "lazy", "fixed") |
-| `reframe.close_up_fit` | num | `0.68` | reframe | window aspect for a close-up camera when a shot says "fit": true |
+| `reframe.close_ups` | str | `"full"` | reframe | how a shot marked "fit" (the source's close-up camera) is framed: full = the full-height 9:16 crop, picture to the bottom; fit = a wider window (close_up_fit) over a dark band (one of "full", "fit") |
+| `reframe.close_up_fit` | num | `0.68` | reframe | window aspect for a close-up camera when close_ups is "fit" |
 | `reframe.close_up_seam_px` | int | `340` | reframe | height of the fade from a fit shot's picture into the dark band |
 | `reframe.wide_ease_s` | num | `0.5` | reframe | zoom time into/out of a wide shot (shot ease_in/ease_out override) |
 | `reframe.max_punch` | num | `1.12` | reframe | largest punch-in scale; also capped so the source window stays >= the canvas width (no upscaling) |

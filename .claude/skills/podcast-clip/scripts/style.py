@@ -70,7 +70,10 @@ SCHEMA = {
     "reframe": {
         "camera": F("str", "lazy", R, "lazy = face-tracked, moves only when the face leaves a dead zone; "
                     "fixed = the plan's crop only", ["lazy", "fixed"]),
-        "close_up_fit": F("num", 0.68, R, "window aspect for a close-up camera when a shot says \"fit\": true"),
+        "close_ups": F("str", "full", R, "how a shot marked \"fit\" (the source's close-up camera) is framed: "
+                       "full = the full-height 9:16 crop, picture to the bottom; fit = a wider window "
+                       "(close_up_fit) over a dark band", ["full", "fit"]),
+        "close_up_fit": F("num", 0.68, R, "window aspect for a close-up camera when close_ups is \"fit\""),
         "close_up_seam_px": F("int", 340, R, "height of the fade from a fit shot's picture into the dark band"),
         "wide_ease_s": F("num", 0.5, R, "zoom time into/out of a wide shot (shot ease_in/ease_out override)"),
         "max_punch": F("num", 1.12, R, "largest punch-in scale; also capped so the source window stays "

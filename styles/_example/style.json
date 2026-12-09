@@ -32,6 +32,7 @@
   },
   "reframe": {
     "camera": "lazy",
+    "close_ups": "full",
     "close_up_fit": 0.68,
     "close_up_seam_px": 340,
     "wide_ease_s": 0.5,
