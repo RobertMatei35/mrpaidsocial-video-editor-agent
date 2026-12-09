@@ -193,6 +193,12 @@ SCHEMA = {
                         "never sits frozen"),
         "keep_speaker_audio": F("bool", True, R, "the speaker's audio continues under inserts (B-roll audio "
                                 "is never used); false is not built", [True]),
+        "listener_check": F("bool", True, R, "a borrowed listening shot (an episode insert, a panel's from) must "
+                            "show the listener silent: listener_check.py measures the lips opening and closing "
+                            "in the window and the build refuses a talking or unjudged one (a moving mouth over "
+                            "the other person's voice reads as broken lip sync); applies with broll off too"),
+        "listener_mouth_max": F("num", 11.0, R, "listener_check.py score above which the listener counts as "
+                                "talking (listening 4-7, pursed lips up to ~10, the listener talking 15-22)"),
     },
     "graphics": {
         "enabled": F("bool", False, "graphics", "HyperFrames graphic cards (render_graphic.py), placed "

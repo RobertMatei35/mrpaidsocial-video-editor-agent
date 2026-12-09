@@ -982,3 +982,38 @@ checked.
   was is in the project's `_qa/posting-before-post-kit.md`. Captions run 249–298 chars, against
   about 600 before. The checker read "write one to" as the number 1; a lone "one" no longer
   counts as a number (test added). BACKLOG T10 done.
+
+## 2026-12-09 — Listening cutaways must show a silent listener; clips 1 and 4 v2
+
+**Note:** in clip 1 (0:29) and clip 4 (1:11) the host's mouth moved while the guest's voice played.
+Both used the same borrowed shot (seg03 88.8 s). It sits right after a `>>` turn mark, and there
+the host is repeating the guest's line ("So they ignored the $5"). The frame sheet from the
+earlier session had passed it.
+
+**Fix:** a silent window from a pause in the conversation (seg01 187.15–191.64 s, no words; the
+host moved, lips pressed). Clip 1 has 188.45–190.25 and clip 4 has 190.3–191.5, in seconds that
+don't overlap. Both are new versions, v2. The audio is bit-identical to v1 (same MD5), durations
+are the same, frames outside the cutaway are identical (PSNR inf, or 49–52 dB of encoder noise),
+-14.6/-14.5 LUFS, -1.5/-1.4 dBTP. Local video-qa gave PASS_WITH_WARNINGS with the same LOW
+karaoke-page counts as v1. Both are on the local canvas (port 8766) beside v1.
+
+**Rule, enforced:** new `podcast-clip/scripts/listener_check.py`. It aligns each frame's face on
+its YuNet landmarks to the person's median shape, drops frames that turn away, and scores how far
+the lips open and close: the valley between them, relative to the lips, p90 − p10. `build_clip.py`
+`check_listeners` measures every borrowed window (episode inserts, `panels[].from`) before the
+reframe. It refuses a talking one, and an unmeasurable one (a wide shot) unless the entry carries
+`listener_checked`. New style keys `broll.listener_check` / `listener_mouth_max` (11) are in
+`styles/podcast/v1.json` (so v2 inherits them), the example and the schema table. They are a
+gate, not a look, so renders are unchanged. `--scan LEN` finds a silent window.
+
+**Calibration (one episode):** listening 4.3–7.2 (one with pursed lips), the host talking
+15.5–22, the guest talking 39.5. First tried frame-to-frame change: pursed lips, a nod and a head
+lifting from notes all scored as talking. The valley's width came next, but pressed lips widen the
+seam. Depth relative to the lips separates them. Crop placement moves a score by about ±1.5: the
+first clip-1 window passed at 10.1 with my crop and was refused at 12.8 with the plan's. The gate
+caught it in the real build, so the window was moved past the host's smile instead of raising the
+limit.
+
+**Tests:** `scripts/tests/test_listener_check.py` (5, measure mocked), plus the style and
+post-kit suites: 30 pass. Docs: podcast-clip SKILL.md (rules list, listening-shot section),
+`styles/podcast/README.md`, MASTER_CONTEXT hard rule, ARCHITECTURE.

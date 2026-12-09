@@ -96,7 +96,9 @@ SETUP.md                   # every tool + API with a CHECK and a FIX
   inserts, cards, charts), approved by the user, then copied into the plan. Cards are
   HyperFrames compositions rendered to alpha ProRes 4444, and charts are matplotlib frames to
   the same format. Both play as full-screen takeovers with the captions on top, and each one's
-  source line is written into the project's posting kit. The post text (TikTok caption, YouTube
+  source line is written into the project's posting kit. Every borrowed listening shot is
+  measured by `listener_check.py` (YuNet landmarks, lips opening and closing) before the reframe,
+  and the build refuses one where the listener is talking (style `broll.listener_check`). The post text (TikTok caption, YouTube
   Shorts title and description) is one `clipNN/post_kit.json` per clip, written from the clip's
   heard transcript and checked by `post_kit.py` (keyword placement, numbers and quotes against the
   transcript, platform limits, bait) before it writes the clip's block into the posting kit

@@ -322,6 +322,19 @@ segments to find the cuts. Check frames across the whole window you'll use: clos
 hand of the speaker entering the frame. Slow the window (`from.rate` ≈ 0.75) instead of reusing
 footage, and don't use the same seconds twice.
 
+- **The listener never talks in a cutaway** (reviewer rule, 2026-12-09). A borrowed shot of the
+  host whose lips move while the guest's voice plays reads as broken lip sync, and it shipped
+  twice: a host shot right after a `>>` turn mark, where the host was repeating the guest's line.
+  The build now measures every borrowed window (episode inserts and `panels[].from`) with
+  `listener_check.py` and refuses a talking one (style `broll.listener_check`,
+  `listener_mouth_max`). It aligns the face on its landmarks and scores how much the lips open and
+  close. Frame-to-frame change is not used: pursed lips, nods and a head lifting from notes scored
+  as talking. Find a window with `listener_check.py <project> <seg> <shot start> <shot end>
+  --scan <len> --src <crop>`. The best source is a pause in the conversation (no words for a
+  few seconds), where the host is reacting. A face too small or turned away to measure (a wide
+  shot) is refused until the plan entry carries `listener_checked`: what you looked at (the
+  listener's mouth in the frames, and who speaks in the source words). Never sync the host's own
+  audio under it instead: those are words from another moment.
 - **Check the words too, not only the frames.** A window just past a clip's range looked silent on
   the frame sheet (hand on chin), but the transcript had the listener saying "Yeah, it's really
   made me think about…" over it. Print the words across the window (`print_words.py`) and drop it
@@ -368,6 +381,8 @@ The rule then changes in that version only; older versions keep reproducing thei
   (into the dark over a 0.3 s silent tail, rising out over a 0.3 s lead) or `cut` (a hard cut;
   the tail and lead only protect the words' edges).
 - Speakers named the first time they appear.
+- A cutaway to the listener shows them listening: mouth closed or still, never talking over the
+  speaker's voice. The build enforces it (`broll.listener_check`); see "Planning the enhancements".
 - **The hook title is the bold idea the clip argues**, not a line copied from the episode
   description and not the cold open's own words. Write the claim the speaker is making, with its
   stakes, in a few words: a clip arguing that twenty calm years bred careless investors and a

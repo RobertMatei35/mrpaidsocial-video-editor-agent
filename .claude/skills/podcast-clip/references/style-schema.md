@@ -155,6 +155,8 @@ the card renderer (`render_graphic.py` → `graphics/<id>.mov`), `charts` = the 
 | `broll.contain_cy` | int | `760` | reframe | box centre y for a contained full insert, px (above the captions) |
 | `broll.still_push` | num | `0.04` | reframe | slow push-in over a still's time on screen (0.04 = 4 %), so it never sits frozen |
 | `broll.keep_speaker_audio` | bool | `true` | reframe | the speaker's audio continues under inserts (B-roll audio is never used); false is not built (one of true) |
+| `broll.listener_check` | bool | `true` | reframe | a borrowed listening shot (an episode insert, a panel's from) must show the listener silent: listener_check.py measures the lips opening and closing in the window and the build refuses a talking or unjudged one (a moving mouth over the other person's voice reads as broken lip sync); applies with broll off too |
+| `broll.listener_mouth_max` | num | `11.0` | reframe | listener_check.py score above which the listener counts as talking (listening 4-7, pursed lips up to ~10, the listener talking 15-22) |
 | `graphics.enabled` | bool | `false` | graphics | HyperFrames graphic cards (render_graphic.py), placed with plan.overlays; render_graphic.py refuses a style with this off |
 | `graphics.engine` | str | `"hyperframes"` | graphics | renderer (one of "hyperframes") |
 | `graphics.kinds` | list[str] | `["number_card", "quote_card", "headline_card"]` | graphics | templates this style may use (items from "number_card", "quote_card", "headline_card") |

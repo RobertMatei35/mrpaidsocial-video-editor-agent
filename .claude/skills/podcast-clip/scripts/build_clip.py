@@ -810,6 +810,61 @@ def plan_inserts(clip, plan, said, pieces):
     return out
 
 
+def listener_windows(plan):
+    """Every borrowed listening shot of the plan: [(label, seg, t0, t1, src, entry)] in that file's seconds."""
+    out = []
+    for i, o in enumerate(plan.get("inserts", [])):
+        if o.get("source") == "episode" and o.get("from"):
+            fr = o["from"]; r = float(fr.get("rate", 1.0))
+            out.append((f"insert {i + 1} ({o.get('word', o.get('t'))})", fr["seg"], float(fr["t"]),
+                        float(fr["t"]) + float(o["duration"]) * r, o.get("src") or [0, 0, 1, 1], o))
+    for s in plan.get("shots", []) + plan.get("hook_shots", []):
+        for k, pn in enumerate(s.get("panels") or []):
+            fr = pn.get("from")
+            if fr:
+                r = float(fr.get("rate", 1.0))
+                out.append((f"shot {s['start']}s panel {k + 1}", fr["seg"], float(fr["t"]),
+                            float(fr["t"]) + (float(s["end"]) - float(s["start"])) * r, pn.get("src") or [0, 0, 1, 1], pn))
+    return out
+
+
+def check_listeners(clip, plan):
+    """Refuse a borrowed listening shot whose listener is talking (style broll.listener_check). Each window is
+    measured once by listener_check.py (lips opening and closing) and cached in <clip>/listeners.json. An
+    unjudgeable window (face too small, turned away) is refused too, unless its plan entry carries
+    `listener_checked`: what you looked at to clear it by eye."""
+    br = ST["broll"]
+    wins = listener_windows(plan)
+    if not br["listener_check"] or not wins:
+        return
+    import listener_check as lc
+    lim = float(br["listener_mouth_max"])
+    cache_p = clip / "listeners.json"
+    cache = json.loads(cache_p.read_text(encoding="utf-8")) if cache_p.exists() else {}
+    errors = []
+    for label, seg, t0, t1, src, entry in wins:
+        key = f"{seg}|{t0:.3f}|{t1:.3f}|{','.join(f'{v:.4f}' for v in src)}|v2"
+        if key not in cache:
+            cache[key] = lc.measure(ROOT / "source" / seg, t0, t1, tuple(src))
+        r = cache[key]
+        v = lc.verdict(r, lim)
+        where = f"{label}: {seg} {t0:.2f}-{t1:.2f}s"
+        if v == "talking":
+            errors.append(f"{where}: the listener is talking (mouth score {r['score']} > {lim}). Find a silent "
+                          f"window: listener_check.py <project> <seg> <shot start> <shot end> --scan {t1 - t0:.2f} --src <crop>")
+        elif v == "unclear" and not entry.get("listener_checked"):
+            errors.append(f"{where}: cannot judge the mouth ({r.get('why')}). Look at the frames and the words; if "
+                          f"the listener is silent, add \"listener_checked\": \"<what you checked>\" to the entry")
+        elif v == "unclear":
+            print(f"listener check: {where}: not measurable ({r.get('why')}); cleared by eye: {entry['listener_checked']}")
+        else:
+            near = "  (near the limit: look at the frames)" if r["score"] > 0.8 * lim else ""
+            print(f"listener check: {where}: silent (mouth score {r['score']}){near}")
+    cache_p.write_text(json.dumps(cache, indent=1), encoding="utf-8")
+    if errors:
+        raise SystemExit("listening shots refused (style broll.listener_check):\n  " + "\n  ".join(errors))
+
+
 def insert_graph(ins, idx, last, j):
     """Filter lines laying insert j (input idx) over [last] on its window; returns (lines, new label)."""
     br = ST["broll"]
@@ -1258,6 +1313,7 @@ def main():
         return
     said = spoken(plan, words)
     inserts = plan_inserts(clip, plan, said, pieces)
+    check_listeners(clip, plan)
     punches = punch_plan(clip, plan, words)
     if punches:
         print("punch-ins: " + ", ".join(f"{p['word']} @{p['t']:.2f}s" for p in punches))

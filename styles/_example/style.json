@@ -151,7 +151,9 @@
     "contain_w": 960,
     "contain_cy": 760,
     "still_push": 0.04,
-    "keep_speaker_audio": true
+    "keep_speaker_audio": true,
+    "listener_check": true,
+    "listener_mouth_max": 11.0
   },
   "graphics": {
     "enabled": false,
