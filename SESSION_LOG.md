@@ -1037,3 +1037,27 @@ clip 1 (v3a full height, v3b a 0.60 window): the reviewer picked v3a. No clip re
 
 Lesson: a layout that leaves part of the frame empty needs the reviewer's yes on an A/B; "it blends
 in" is the editor's guess, and the reviewer found it in every clip.
+
+## 2026-12-09 — Split screen instead of the small wide shot; a frame-slip fix (podcast-clip)
+
+Reviewer: at 0:45 in clip 1 the wide shot of the room sat small in a box with dark all around; a split
+screen of both people would be better, and a wide shot should fill the width every time and more of the
+height. Clip 1 v4 (on the canvas, beside v1–v3b): v3a + a split screen from "decided" to the next camera cut,
+the guest live on top (9:8 window of the close-up camera), the host below, cropped from the same wide
+two-shot (seg04 0.30, slowed 0.6, mouth closed, checked by eye). Audio bit-identical to v2/v3a.
+
+- New style key `broll.contain_min_h` (810), `contain_w` default 1080; `check_contain` refuses a
+  contained insert narrower than the canvas or shorter than the minimum. podcast@2 changed in place
+  (the reviewer's choice for this style). Clips 2–4 (the same wide shot) and clip 5 (a page capture,
+  1024 x 1000) would now be refused on a rebuild; not re-edited.
+- Bug found on the render: `render_wide` (wide and split shots) seeked to fs + s0 on its own, a grid
+  up to a frame off the crop chain's. The first v4 draft repeated the previous shot's last frame and
+  ran the picture a frame late against the audio to the end. It now decodes the piece as the crop
+  chain does (same -ss, same trim); the shot has the same frame count as a crop shot over the span.
+  Cache key bumped ("piece-grid"). No delivered clip in this project had a wide or split shot.
+- The plan's camera cut at 139.92 was a frame late on the crop chain's grid: one frame of the next
+  camera inside the split. Moved to 139.875; the other cuts in clip 1 checked fine.
+- `scripts/tests/test_contain.py`.
+
+Lesson: compare a new version against the one before it with a frame-shift test (PSNR at ±1 frame),
+not only by watching the changed span: the slip showed only as "everything after differs".

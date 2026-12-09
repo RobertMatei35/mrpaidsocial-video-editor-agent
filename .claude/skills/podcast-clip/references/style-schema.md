@@ -153,7 +153,8 @@ the card renderer (`render_graphic.py` → `graphics/<id>.mov`), `charts` = the 
 | `broll.min_gap_s` | num | `3.0` | reframe | shortest gap between two inserts, seconds |
 | `broll.layouts` | list[str] | `["full"]` | reframe | allowed layouts: full = the whole picture, caption bed kept (an upper band was tried and dropped: on a full-height crop the eyes sit ~520 px down, half of that under the app's top UI) (items from "full") |
 | `broll.fit` | str | `"cover"` | reframe | default media fit (plan insert fit overrides) (one of "cover", "contain") |
-| `broll.contain_w` | int | `960` | reframe | box width for a contained full insert, px |
+| `broll.contain_w` | int | `1080` | reframe | box width for a contained full insert, px; the build refuses a contained insert narrower than the canvas, so below the canvas width every contained insert is refused |
+| `broll.contain_min_h` | int | `810` | reframe | shortest a contained insert may be, px: crop the media to at most canvas width / this (810 = 4:3); a 16:9 wide shot in a box read as small (reviewer, 2026-12-09) |
 | `broll.contain_cy` | int | `760` | reframe | box centre y for a contained full insert, px (above the captions) |
 | `broll.still_push` | num | `0.04` | reframe | slow push-in over a still's time on screen (0.04 = 4 %), so it never sits frozen |
 | `broll.keep_speaker_audio` | bool | `true` | reframe | the speaker's audio continues under inserts (B-roll audio is never used); false is not built (one of true) |

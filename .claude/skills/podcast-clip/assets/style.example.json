@@ -149,7 +149,8 @@
       "full"
     ],
     "fit": "cover",
-    "contain_w": 960,
+    "contain_w": 1080,
+    "contain_min_h": 810,
     "contain_cy": 760,
     "still_push": 0.04,
     "keep_speaker_audio": true,

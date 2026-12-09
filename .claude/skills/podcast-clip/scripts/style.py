@@ -190,7 +190,11 @@ SCHEMA = {
                      "(an upper band was tried and dropped: on a full-height crop the eyes sit ~520 px down, "
                      "half of that under the app's top UI)", ["full"]),
         "fit": F("str", "cover", R, "default media fit (plan insert fit overrides)", ["cover", "contain"]),
-        "contain_w": F("int", 960, R, "box width for a contained full insert, px"),
+        "contain_w": F("int", 1080, R, "box width for a contained full insert, px; the build refuses a contained "
+                       "insert narrower than the canvas, so below the canvas width every contained insert is refused"),
+        "contain_min_h": F("int", 810, R, "shortest a contained insert may be, px: crop the media to at most "
+                           "canvas width / this (810 = 4:3); a 16:9 wide shot in a box read as small (reviewer, "
+                           "2026-12-09)"),
         "contain_cy": F("int", 760, R, "box centre y for a contained full insert, px (above the captions)"),
         "still_push": F("num", 0.04, R, "slow push-in over a still's time on screen (0.04 = 4 %), so it "
                         "never sits frozen"),

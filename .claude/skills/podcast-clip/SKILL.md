@@ -212,8 +212,19 @@ audio is never used, and the render's audio stays bit-identical to a build witho
   output gap fell under `min_gap_s`, writes `<clip>/inserts.json` (output times), and writes a
   `<!-- broll-sources:<clip> -->` block into the posting kit with one source line per media file.
   The block belongs to the build; edit the plan, not the block.
-- **Contained wide captures read small** (a 16:9 chart is ~960 x 330 px on a phone). Prefer
-  cropping to the one element that matters, or a graphics card or chart drawn for 9:16.
+- **A contained insert fills the width and enough of the height (reviewer rule, 2026-12-09).** A
+  whole 16:9 wide shot of the room in a box (960 x 540, dark all around) read as small and empty.
+  The build refuses a contained insert narrower than the canvas or shorter than
+  `broll.contain_min_h` (810 = a 4:3 crop at full width). The box sits between the top safe zone and
+  the captions (~1000 px), so crop the media (`src`) to between about 4:3 and 1:1. Crop to the one
+  element that matters, or use a graphics card or chart drawn for 9:16.
+- **Two people in a wide shot: a split screen instead.** A `panels` shot over the span: the
+  speaker live on top (a 9:8 window of the current camera, lips in sync), the listener below
+  (`from`, borrowed and slowed, visibly silent; the listener gate checks it). A wide two-shot is
+  still a good source for the listener panel: crop the listener out of it (a ~1000 px wide 4K window
+  fills a 1080 x 960 panel). Never take the speaker's panel from other footage: their lips would not
+  match the words. Run the split to the next camera cut rather than back to the same camera for
+  half a second.
 
 ## Graphic cards (HyperFrames)
 
@@ -458,6 +469,16 @@ The rule then changes in that version only; older versions keep reproducing thei
 - **A stack needs a source two-shot**, or a real listening shot via `panels[].from`. Never fake a
   two-shot from unrelated moments; never trust auto-caption `>>` turn marks to find the listener.
 - **Shot edges go on the exact cut frame.** 40 ms late showed one frame of an empty wall.
+  Find the cut on the crop chain's own frame grid, the segment opened the way the build opens it:
+  `ffmpeg -ss <piece start> -i seg -vf "trim=…,select='gte(scene,0)',metadata=print"`. A detector
+  run on the raw file can be a frame off. A layout change (a split, a wide shot) shows that frame;
+  two similar crops hide it.
+- **A wide or split shot holds exactly the frames a crop shot would.** It is rendered apart and
+  used to seek to its start time on its own. That grid was up to a frame off the crop chain's: the
+  split repeated the previous shot's last frame, and the picture ran one frame late against the
+  audio to the end of the clip. It now decodes the piece the crop chain's way (same seek, same
+  trim). Check a new layout on the render: the audio is bit-identical to the version before it, and
+  the frames after the shot match it with no offset (PSNR at a ±1 frame shift).
   Lock the crop (`lock`) when a second, partial face wins the largest-face vote.
 - **The end hold must stop ≥ 0.1 s before the next camera cut**, then freeze; check the hold
   frames, not just the last word. A shade over a source graphic must cover the frozen hold and

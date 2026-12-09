@@ -281,7 +281,7 @@ def _ease(u):
     return 4 * u ** 3 if u < 0.5 else 1 - (-2 * u + 2) ** 3 / 2
 
 
-def render_wide(seg, shot, t0, t1, from_cx, to_cx, clip, bed=None):
+def render_wide(seg, shot, fs, s0, s1, p1, from_cx, to_cx, clip, bed=None):
     """A source graphic (tweet, chart, fact box) too wide for a 9:16 crop: show the source window
     `wide` = [x0, x1, top] (x fractions, top = canvas px) at full height, scaled to the canvas
     width, on the brand dark; captions and the title sit in the dark under it. The camera eases
@@ -289,7 +289,11 @@ def render_wide(seg, shot, t0, t1, from_cx, to_cx, clip, bed=None):
     over `ease_out` s, so the layout change is one continuous zoom, not a jump. Rendered from the
     4K source in YUV (no RGB round trip: colours match the crop chain exactly at the seam).
     `bed` = the neighbours' caption bed (grad_png args): faded out over the ease-in and back in over
-    the ease-out, so it never pops on or off in one frame where the crop shot hands over."""
+    the ease-out, so it never pops on or off in one frame where the crop shot hands over.
+    Frames: the piece's own footage input (-ss fs, as the crop chain opens it) trimmed to [s0, s1) of
+    the piece, so this shot holds exactly the frames a crop shot over the same span would. Seeking
+    to fs + s0 by itself landed on a grid up to a frame apart: the shot repeated its neighbour's last
+    frame and the picture ran one frame late against the audio from there to the end."""
     import cv2, hashlib
     panels = shot.get("panels")  # instead of one wide window: several source windows placed on the dark
     # [{"src": [x0, y0, x1, y1] fractions, "dst": [x, y, w(, h)] canvas px}] — e.g. a chart in the safe
@@ -300,7 +304,8 @@ def render_wide(seg, shot, t0, t1, from_cx, to_cx, clip, bed=None):
     x0f, x1f, top = shot.get("wide", [0.0, 1.0, 0])
     ease = ST["reframe"]["wide_ease_s"]
     ein, eout = float(shot.get("ease_in", ease)), float(shot.get("ease_out", ease))
-    key = hashlib.md5(json.dumps([str(seg), shot, round(t0, 4), round(t1, 4), from_cx, to_cx, bed,
+    t0, t1 = fs + s0, fs + s1
+    key = hashlib.md5(json.dumps(["piece-grid", str(seg), shot, round(fs, 4), round(s0, 4), round(s1, 4), round(p1, 4), from_cx, to_cx, bed,
                                   col("dark"), OUT_W, OUT_H, ease] + ([grade_filter()] if grade_filter() else [])).encode()).hexdigest()[:10]
     out = clip / "_wide" / f"wide-{key}.mp4"
     if out.exists():
@@ -317,10 +322,11 @@ def render_wide(seg, shot, t0, t1, from_cx, to_cx, clip, bed=None):
         return (float(np.exp(lerp(np.log(A[0]), np.log(B[0]), u))),
                 (lerp(A[1][0], B[1][0], u), lerp(A[1][1], B[1][1], u)),
                 (lerp(A[2][0], B[2][0], u), lerp(A[2][1], B[2][1], u)))
-    n = int(np.ceil((t1 - t0) * FPS)) + 1
-    gvf = ["-vf", grade_filter()] if grade_filter() else []
-    dec = subprocess.Popen(["ffmpeg", "-nostdin", "-v", "error", "-ss", f"{t0:.4f}", "-i", str(seg), *gvf,
-                            "-frames:v", str(n), "-f", "rawvideo", "-pix_fmt", "yuv444p", "-"],
+    n = int(np.ceil((t1 - t0) * FPS)) + 2  # an upper bound: the trim decides how many frames there are
+    vf = f"trim=start={s0:.4f}:end={s1:.4f},setpts=PTS-STARTPTS" + (f",{grade_filter()}" if grade_filter() else "")
+    dec = subprocess.Popen(["ffmpeg", "-nostdin", "-v", "error", "-ss", f"{fs:.4f}", "-t", f"{p1 - fs + 0.5:.4f}",
+                            "-i", str(seg), "-an", "-vf", vf, "-fps_mode", "passthrough",
+                            "-f", "rawvideo", "-pix_fmt", "yuv444p", "-"],
                            stdout=subprocess.PIPE)
     enc = subprocess.Popen(["ffmpeg", "-nostdin", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "yuv444p",
                             "-s", f"{OUT_W}x{OUT_H}", "-r", str(FPS), "-i", "-", "-c:v", "libx264", "-crf", "10",
@@ -334,7 +340,8 @@ def render_wide(seg, shot, t0, t1, from_cx, to_cx, clip, bed=None):
         if fr:
             r = float(fr.get("rate", 1.0))
             ts = fr["t"] + (t0 - shot["start"]) * r
-            side[k] = subprocess.Popen(["ffmpeg", "-nostdin", "-v", "error", "-ss", f"{ts:.4f}", "-i",
+            # -v fatal: it decodes a frame or two past the shot and is closed early (a broken pipe, not an error)
+            side[k] = subprocess.Popen(["ffmpeg", "-nostdin", "-v", "fatal", "-ss", f"{ts:.4f}", "-i",
                                         str(ROOT / "source" / fr["seg"]), "-vf", graded(f"setpts=(PTS-STARTPTS)/{r},fps={FPS}"),
                                         "-frames:v", str(n), "-f", "rawvideo", "-pix_fmt", "yuv444p", "-"],
                                        stdout=subprocess.PIPE)
@@ -802,6 +809,8 @@ def plan_inserts(clip, plan, said, pieces):
             path = ROOT / o["media"]
             kind = "still" if path.suffix.lower() in STILL_EXT else "video"
         if not path.exists(): bad(f"media not found: {path}")
+        if fit == "contain":
+            check_contain(name, o, path)
         frames = int(round(d * FPS))
         box = (0, 0, OUT_W, OUT_H)
         out.append(dict(o, seg_t=t, vt0=piece["offset"] + t - piece["p0"], frames=frames, box=box, kind=kind,
@@ -813,6 +822,39 @@ def plan_inserts(clip, plan, said, pieces):
             raise SystemExit(f"inserts at {a_['seg_t']:.2f}s and {b_['seg_t']:.2f}s are {gap:.2f} s apart "
                              f"(< broll.min_gap_s = {br['min_gap_s']})")
     return out
+
+
+def contain_area():
+    """The box a contained insert fits into: (max width, max height, centre y), canvas px. It sits above
+    the captions and below the top safe zone, centred at broll.contain_cy."""
+    br = ST["broll"]; cy = br["contain_cy"]
+    return br["contain_w"], 2 * min(cy - ST["safe_zone"]["top"], ST["captions"]["cy"] - cy - 120), cy
+
+
+def contain_size(o, path):
+    """(width, height) on the canvas of a contained insert: its media, cropped by src, fitted into
+    contain_area() without distortion (what ffmpeg's force_original_aspect_ratio=decrease draws)."""
+    w, h = probe_video(path)[:2]
+    x0, y0, x1, y1 = o.get("src") or [0, 0, 1, 1]
+    a = (w * (x1 - x0)) / (h * (y1 - y0))
+    bw, bh, _ = contain_area()
+    return (bw, int(bw / a)) if bw / a <= bh else (int(bh * a), bh)
+
+
+def check_contain(name, o, path):
+    """A contained insert fills the canvas width and enough of its height (reviewer rule 2026-12-09:
+    a whole 16:9 wide shot in a box read as small, with dark all around it)."""
+    br = ST["broll"]; bw, bh, _ = contain_area()
+    w, h = contain_size(o, path)
+    if w < OUT_W:
+        raise SystemExit(f"{name}: a contained insert must fill the width ({OUT_W} px): it is {w}x{h} "
+                         f"(broll.contain_w = {br['contain_w']}; the media, cropped by src, is too tall for the "
+                         f"{bw}x{bh} box). Crop it wider, or use cover")
+    if h < br["contain_min_h"]:
+        raise SystemExit(f"{name}: a contained insert must be at least broll.contain_min_h = {br['contain_min_h']} px "
+                         f"tall: it is {w}x{h}. Crop src narrower (at most {OUT_W / br['contain_min_h']:.2f}:1). "
+                         "Two people in a wide shot: use a split screen instead (a panels shot: the speaker live, "
+                         "the listener borrowed with from)")
 
 
 def listener_windows(plan):
@@ -883,8 +925,7 @@ def insert_graph(ins, idx, last, j):
     if ins["fit"] == "cover":
         ch += [f"scale={w}:{h}:force_original_aspect_ratio=increase:flags=lanczos", f"crop={w}:{h}"]
     else:
-        cy = br["contain_cy"]  # a box above the captions, centred at contain_cy, on the dark
-        bw = br["contain_w"]; bh = 2 * min(cy - ST["safe_zone"]["top"], ST["captions"]["cy"] - cy - 120)
+        bw, bh, cy = contain_area()  # a box above the captions, centred at contain_cy, on the dark
         ch += [f"scale={bw}:{bh}:force_original_aspect_ratio=decrease:flags=lanczos",
                f"pad={w}:{h}:(ow-iw)/2:{cy}-ih/2:color={ffc('dark')}"]
     if ins["kind"] == "still" and br["still_push"] > 0:  # slow push so a still never sits frozen
@@ -942,7 +983,7 @@ def reframe(clip, plan, out, punches=(), inserts=()):
             elif "wide" in s or "panels" in s:
                 prev = edge_cx(i - 1, True) if i > 0 and shots[i - 1]["end"] >= s["start"] - 0.01 else None
                 nxt = edge_cx(i + 1, False) if i + 1 < len(shots) and shots[i + 1]["start"] <= s["end"] + 0.01 else None
-                mp4 = render_wide(seg, s, fs + s0, fs + s1, prev, nxt, clip, bed_args())
+                mp4 = render_wide(seg, s, fs, s0, s1, p1, prev, nxt, clip, bed_args())
                 wi = add_input("-i", str(mp4))
                 graph.append(f"[s{k}_{i}]nullsink")
                 graph.append(f"[{wi}:v]setpts=PTS-STARTPTS,trim=end={s1 - s0:.4f},setsar=1[v{tag}]")
