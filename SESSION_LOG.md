@@ -1030,8 +1030,9 @@ clip 1 (v3a full height, v3b a 0.60 window): the reviewer picked v3a. No clip re
 
 - New style key `reframe.close_ups` (`full` | `fit`, default `full`): `fit` on a shot now only marks
   the close-up camera; the style decides the framing. A close-up never takes a punch-in either way.
-- `styles/podcast/v1.json` pins `"fit"` (v2 inherits), so delivered clips still rebuild exactly;
-  new `podcast@3` = v2 + `"full"`. A scratch rebuild of clip 1 with podcast@3 is pixel-identical to v3a.
+- `styles/podcast/v1.json` pins `"fit"`. A scratch rebuild of clip 1 with `"full"` is pixel-identical to v3a.
+- Follow-up the same day: the reviewer had `podcast@2` changed in place to `"full"` and the short-lived
+  `podcast@3` deleted, so v2 no longer reproduces clips delivered before 2026-12-09 (their close-ups).
 - Skill, schema, style README and MASTER_CONTEXT updated; `scripts/tests/test_close_ups.py`.
 
 Lesson: a layout that leaves part of the frame empty needs the reviewer's yes on an A/B; "it blends
