@@ -56,6 +56,8 @@ export interface IntentionalSpec {
   silentRegions?: TimeRange[];
   /** Static cards / freezeframes — exempt from freezedetect. */
   stillRegions?: TimeRange[];
+  /** Deliberate flash transitions (a white flash over a cut) — exempt from flash-frame detection. */
+  flashRegions?: TimeRange[];
   loudnessTarget?: { lufs: number; tolerance?: number };
   /** Video intentionally has no audio track (e.g. silent carousel slide). */
   noAudio?: boolean;

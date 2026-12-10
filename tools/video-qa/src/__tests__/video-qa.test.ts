@@ -79,6 +79,14 @@ describe("layer 1 — technical", () => {
     assert.ok(r.issues.some((i) => i.category === "flash_frame" && i.severity === "HIGH"), JSON.stringify(r.issues));
   });
 
+  it("does not flag a flash declared in intentional.flashRegions", async () => {
+    const r = await runTechnicalLayer(baseManifest(join(GEN_DIR, "flash.mp4"), {
+      events: [{ id: "cut:2", kind: "cut", out: { start: 2 } }],
+      intentional: { flashRegions: [{ start: 1.8, end: 2.4 }] },
+    }), {}, quiet);
+    assert.ok(!r.issues.some((i) => i.category === "flash_frame"), JSON.stringify(r.issues));
+  });
+
   it("detects duration mismatch from the FILE", async () => {
     const manifest = baseManifest(join(GEN_DIR, "clean.mp4"), { expectedDuration: 20 });
     const r = await runTechnicalLayer(manifest, {}, quiet);

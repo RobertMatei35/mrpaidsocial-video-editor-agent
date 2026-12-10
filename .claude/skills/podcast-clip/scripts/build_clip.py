@@ -1431,6 +1431,16 @@ def main():
             if tg["start"] < e and s < tg["start"] + tg["duration"]:
                 print(f"warning: overlay {name} at {s:.2f}s runs over a name tag; move one of them")
     overlays = tags + povs
+    flash = None
+    if ST["hook"]["join"] == "flash" and pieces[0]["kind"] == "hook":
+        # a hard cut under a white flash: the overlay sits above the captions (layer top) and is
+        # declared to QA as a deliberate flash; the sound is mixed in after the finish
+        import flash as flashlib
+        mov, nfr, ci = flashlib.render(ST, OUT_W, OUT_H, FPS, clip)
+        cut = pieces[0]["frames"] / FPS  # the body's first frame, vertical seconds
+        flash = {"media": str(mov.resolve()), "start": round(cut - ci / FPS, 4), "duration": round(nfr / FPS, 4),
+                 "fade": 0, "x": 0, "y": 0, "layer": "top", "flash": True}
+        overlays.append(flash)
     renders = ROOT / "renders"; renders.mkdir(exist_ok=True)
     cs, ti, wt, pc = ST["captions"], ST["hook"]["title"], ST["brand"]["weights"], ST["pacing"]
     spec = {
@@ -1465,7 +1475,8 @@ def main():
         spec["banner_end"] = plan.get("banner_end", ti["no_hook_end_s"])
     (clip / "spec.json").write_text(json.dumps(spec, indent=1), encoding="utf-8")
     subprocess.run([sys.executable, str(REEL), str(clip / "spec.json")], check=True, cwd=str(REEL.parent))
-    loudness_pass(Path(spec["output"]))
+    mix = flash_track(clip, Path(spec["output"]), flash) if flash and ST["hook"]["flash"]["sfx"] else None
+    loudness_pass(Path(spec["output"]), mix)
     graphics = [o for o in povs if takeover_kind(o["media"])]
     if inserts or graphics:
         record_sources(clip, plan, inserts, graphics)
@@ -1473,30 +1484,62 @@ def main():
         check_inserts(clip, inserts)
 
 
-def loudness_pass(path):
+def flash_track(clip, render, flash):
+    """The flash join's sound as a track the length of the render: silence, then flashlib.sfx() starting
+    LEAD_S before the flash's first solid frame, its peak hook.flash.sfx_gain_db from the speech's peak.
+    The flash's output time comes from the finish's QA manifest (the overlay event)."""
+    import flash as flashlib
+    m = json.loads((clip / "spec.qa-manifest.json").read_text(encoding="utf-8"))
+    ev = next(e for e in m["events"] if e["kind"] == "graphic" and e.get("meta", {}).get("media") == flash["media"])
+    white0 = ev["out"]["start"] + 1 / FPS
+    pcm = subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-i", str(render), "-map", "0:a", "-ac", "2", "-ar",
+                          str(flashlib.SR), "-f", "f32le", "-"], capture_output=True, check=True).stdout
+    speech = np.frombuffer(pcm, np.float32).reshape(-1, 2)
+    gain = float(np.abs(speech).max()) * 10 ** (ST["hook"]["flash"]["sfx_gain_db"] / 20)
+    s = flashlib.sfx(ST, FPS) * gain
+    track = np.zeros_like(speech)
+    i0 = int(round((white0 - flashlib.LEAD_S) * flashlib.SR))
+    j0, j1 = max(0, i0), min(len(track), i0 + len(s))
+    track[j0:j1] = s[j0 - i0:j1 - i0]
+    out = clip / "_flash" / "flash-track.wav"
+    flashlib.write_wav(out, track)
+    print(f"flash: white {white0:.3f}-{white0 + flashlib.white_frames(ST, FPS) / FPS:.3f}s, sound from "
+          f"{white0 - flashlib.LEAD_S:.3f}s at {20 * np.log10(gain):.1f} dBFS peak")
+    return out
+
+
+def loudness_pass(path, mix=None):
     """The style's loudness target on the finished render: two-pass loudnorm on the audio, the video
-    stream copied. Off when audio.loudness_lufs is null (podcast@1)."""
+    stream copied. Off when audio.loudness_lufs is null (podcast@1). `mix` = a WAV (as long as the
+    render) summed into the audio first, in the same encode (the flash join's sound)."""
     au = ST["audio"]
+    ins = ["-i", str(path)] + (["-i", str(mix)] if mix else [])
+    head = "[0:a][1:a]amix=inputs=2:normalize=0:duration=first," if mix else "[0:a]"
+    tmp = path.with_name(path.stem + ".loudness-tmp.mp4")
     if au["loudness_lufs"] is None:
+        if mix:
+            subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", *ins, "-filter_complex", head + "anull[a]",
+                            "-map", "0:v", "-map", "[a]", "-c:v", "copy", "-c:a", "aac", "-b:a", "256k", "-ar", "48000",
+                            "-movflags", "+faststart", str(tmp)], check=True)
+            tmp.replace(path)
         return
     I, TP = au["loudness_lufs"], -1.0 if au["true_peak_db"] is None else au["true_peak_db"]
-    def measure(f, extra=""):
-        err = subprocess.run(["ffmpeg", "-nostdin", "-hide_banner", "-i", str(f), "-map", "0:a", "-af",
-                              f"{extra}loudnorm=I={I}:TP={TP}:LRA=11:print_format=json", "-f", "null", "-"],
-                             capture_output=True, text=True).stderr
+    def measure(inputs, chain):
+        err = subprocess.run(["ffmpeg", "-nostdin", "-hide_banner", *inputs, "-filter_complex",
+                              f"{chain}loudnorm=I={I}:TP={TP}:LRA=11:print_format=json[a]", "-map", "[a]",
+                              "-f", "null", "-"], capture_output=True, text=True).stderr
         return json.loads(err[err.rindex("{"):err.rindex("}") + 1])
-    m = measure(path)
-    tmp = path.with_name(path.stem + ".loudness-tmp.mp4")
+    m = measure(ins, head)
     # The AAC re-encode overshoots the true peak loudnorm aimed at by a few tenths of a dB, so aim
     # below the ceiling and re-run from the untouched file with more margin until the result holds.
     for margin in (0.5, 1.0, 1.5):
         af = (f"loudnorm=I={I}:TP={TP - margin}:LRA=11:measured_I={m['input_i']}:measured_TP={m['input_tp']}:"
               f"measured_LRA={m['input_lra']}:measured_thresh={m['input_thresh']}:offset={m['target_offset']}:"
               f"linear=true,aresample=48000")
-        subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-i", str(path), "-map", "0:v", "-map", "0:a",
-                        "-c:v", "copy", "-af", af, "-c:a", "aac", "-b:a", "256k", "-ar", "48000",
+        subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", *ins, "-filter_complex", f"{head}{af}[a]",
+                        "-map", "0:v", "-map", "[a]", "-c:v", "copy", "-c:a", "aac", "-b:a", "256k", "-ar", "48000",
                         "-movflags", "+faststart", str(tmp)], check=True)
-        after = measure(tmp)
+        after = measure(["-i", str(tmp)], "[0:a]")
         if float(after["input_tp"]) <= TP:
             break
     tmp.replace(path)

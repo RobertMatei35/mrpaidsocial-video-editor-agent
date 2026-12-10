@@ -222,6 +222,7 @@ export async function runTechnicalLayer(
   for (let i = 1; i < spikes.length; i++) {
     const gap = spikes[i] - spikes[i - 1];
     if (gap > 0 && gap <= th.flashPairMs / 1000) {
+      if (inRegions(intentional.flashRegions, spikes[i - 1], spikes[i])) continue;
       const nearCut = cutTimes.some((c) => Math.abs(c - spikes[i - 1]) < 2 * frameDur);
       issues.push(
         issue(

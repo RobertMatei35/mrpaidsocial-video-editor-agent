@@ -32,6 +32,7 @@ the build step; do not reverse-engineer one afterwards.
     "blackRegions":  [{ "start": 0.0, "end": 0.4 }],
     "silentRegions": [{ "start": 58.0, "end": 60.0 }],
     "stillRegions":  [{ "start": 12.0, "end": 14.5 }],   // cards/freezeframes — exempt from freezedetect
+    "flashRegions":  [{ "start": 5.1, "end": 5.5 }],     // a deliberate flash transition — exempt from flash-frame detection
     "loudnessTarget": { "lufs": -14, "tolerance": 2 },
     "noAudio": false
   },

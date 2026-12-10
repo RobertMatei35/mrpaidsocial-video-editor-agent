@@ -404,6 +404,11 @@ def dump_qa_manifest(spec_path, spec, src, out, dur, new_dur, keep, new_t, capti
     dark = [{"start": round(s, 3), "end": round(e, 3)} for s, e, o in overlays if o.get("dark_background")]
     if dark:
         intent["blackRegions"] = list(intent.get("blackRegions", [])) + dark
+    # an overlay marked flash (a deliberate white flash over a cut) is two scene spikes a few frames
+    # apart by design: declare its window so the flash-frame check does not flag it
+    flash = [{"start": round(s, 3), "end": round(e, 3)} for s, e, o in overlays if o.get("flash")]
+    if flash:
+        intent["flashRegions"] = list(intent.get("flashRegions", [])) + flash
     manifest = {
         "version": 1, "lane": "reel-recut",
         "video": os.path.relpath(out, os.path.dirname(os.path.abspath(spec_path))),
@@ -578,7 +583,7 @@ def build(spec_path, manifest_only=False):
             return fade_cache[key]
         fade_cache = {}
         bfade = float(spec.get("banner_fade", 0))  # seconds the banner takes to fade out before banner_end
-        owins = []  # (start, end, fade, first frame, layer, x, y); layer = a still Image or a VideoLayer
+        owins = []  # (start, end, fade, first frame, layer, x, y, top); layer = a still Image or a VideoLayer
         for s0, e0, o in ov_wins:
             sc, media = float(o.get("scale", 1.0)), o["media"]
             if is_video(media):
@@ -590,7 +595,8 @@ def build(spec_path, manifest_only=False):
                 lw, lh = layer.size
             x = int(o["x"]) if o.get("x") is not None else (W - lw) // 2  # default: centred on the canvas
             y = int(o["y"]) if o.get("y") is not None else (H - lh) // 2
-            owins.append((s0, e0, float(o.get("fade", 0.3)), int(round(s0 * FPS)), layer, x, y))
+            owins.append((s0, e0, float(o.get("fade", 0.3)), int(round(s0 * FPS)), layer, x, y,
+                          o.get("layer", "under_captions") == "top"))
         for fr_i in range(N):
             tn = fr_i / FPS
             show_banner = banner is not None and (banner_end is None or tn < banner_end)
@@ -598,8 +604,10 @@ def build(spec_path, manifest_only=False):
             if show_banner:
                 a = 1.0 if banner_end is None or bfade <= 0 else min(1.0, (banner_end - tn) / bfade)
                 fr = Image.alpha_composite(fr, faded(banner, a))
-            for s, e, fd, f0, layer, x, y in owins:
-                if s <= tn < e:
+            def draw_overlays(fr, top):
+                for s, e, fd, f0, layer, x, y, on_top in owins:
+                    if on_top != top or not s <= tn < e:
+                        continue
                     a = max(0.0, 1.0 if fd <= 0 else min(1.0, (tn - s) / fd, (e - tn) / fd))
                     if isinstance(layer, VideoLayer):  # plays in OUTPUT time from its first frame
                         img = layer.frame(fr_i - f0)
@@ -608,10 +616,13 @@ def build(spec_path, manifest_only=False):
                         fr = Image.alpha_composite(fr, faded(layer, a))
                     else:
                         place(fr, faded(layer, a), x, y)
+                return fr
+            fr = draw_overlays(fr, False)
             ci = cap_at(tn)
             if ci is not None: fr = Image.alpha_composite(fr, cap_layers[ci])
             for s, e, layer in cwins:
                 if s <= tn < e: fr = Image.alpha_composite(fr, layer)
+            fr = draw_overlays(fr, True)  # layer "top": above the captions and callouts (a flash transition)
             proc.stdin.write(fr.tobytes())
         proc.stdin.close()
         for o in owins:

@@ -1061,3 +1061,29 @@ two-shot (seg04 0.30, slowed 0.6, mouth closed, checked by eye). Audio bit-ident
 
 Lesson: compare a new version against the one before it with a frame-shift test (PSNR at ±1 frame),
 not only by watching the changed span: the slip showed only as "everything after differs".
+
+## 2026-12-09 — The flash join (podcast-clip, reel-recut, video-qa)
+
+The reviewer asked for the hook -> story transition of a reference reel, in white and yellow (maybe
+black) instead of its white and red. Measured on the reference (25 fps): one frame of red light leak
+rising from the bottom, six frames of solid white over the cut, one frame burning out over a red band,
+one frame of tint at the top. The sound: air and a sub swell rising ~0.2 s before the white, a sub boom
+on its first frame, a noise wash through it, the low end stopping ~0.1 s after.
+
+- podcast-clip: `hook.join: "flash"` + `hook.flash` (white_s, color, glow, edge, sfx, sfx_gain_db);
+  `scripts/flash.py` draws the frames (qtrle with alpha, cached) and synthesizes the sound (numpy, no API,
+  not the reference's audio). `build_clip.py` places the overlay on the cut and mixes the sound in the
+  loudness pass's one encode. New schema type `color|null`. `scripts/tests/test_flash.py`.
+- reel-recut: overlay `layer: "top"` (above captions and callouts) and `flash: true` (QA manifest
+  `intentional.flashRegions`).
+- video-qa: `intentional.flashRegions` exempts a deliberate flash from the flash-frame check; test added.
+- Clip 1 v5a (white + yellow) and v5b (+ a black film-burn edge) on the canvas for the reviewer's pick,
+  built with two scratch styles in the project (`styles/podcast-flash/`), to fold into podcast@2 after.
+  Audio differs from v4 only in 5.05-5.5 s; loudness unchanged; QA L1 0 issues.
+- Two drafts were replaced before the reviewer saw them (a 5 ms tail on the sound that could click): the
+  canvas's receipts for the two unsent versions were removed so it would take the rebuilt files.
+
+- 2026-12-10: the reviewer kept clip 1 v5b (with the black edge). podcast@2 changed in place to the flash
+  join with `edge: "dark"` (it resolves exactly like the scratch style v5b was built with); the scratch
+  styles `podcast-flash@1/@2` were deleted, `clip01/plan.json` (v5b) now names podcast@2, so v5a's plan no
+  longer resolves. No other clip edited or rendered. Post kit and canvas point at v5b.

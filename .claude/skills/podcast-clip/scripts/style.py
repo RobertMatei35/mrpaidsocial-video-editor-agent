@@ -83,9 +83,20 @@ SCHEMA = {
         "enabled": F("bool", True, f"{R}, {T}", "play the plan's cold-open hook; false ignores plan.hook"),
         "length_s": F("list[num]", [3, 5], R, "expected hook length [min, max]; outside it warns"),
         "join": F("str", "dip", f"{R}, {T}", "hook -> body join: dip = into the dark and back out over the tail/lead; "
-                  "cut = a hard cut (keep tail/lead short: they only protect the words' edges)", ["dip", "cut"]),
+                  "cut = a hard cut (keep tail/lead short: they only protect the words' edges); flash = a hard cut "
+                  "under a white flash with a light leak and a whoosh-into-boom sound (hook.flash)", ["dip", "cut", "flash"]),
         "join_tail_s": F("num", 0.3, f"{R}, {T}", "silent tail after the hook's last word (dipping to dark with join dip)"),
         "join_lead_s": F("num", 0.3, R, "silent lead-in before the body's first word (rising from dark with join dip)"),
+        "flash": {
+            "white_s": F("num", 0.25, T, "how long the frame is solid flash colour, centred on the cut"),
+            "color": F("color", "#FFFFFF", T, "the flash"),
+            "glow": F("color", "accent", T, "the light leak: rises from the bottom over the hook's last frame, "
+                      "burns a band at the bottom of the flash's last frame, tints the body's first frame at the top"),
+            "edge": F("color|null", None, T, "a fringe at the light leak's leading edge (a film-burn look, e.g. dark); "
+                      "null = a plain glow"),
+            "sfx": F("bool", True, T, "a whoosh into a sub boom under the flash, synthesized (flash.py; no API)"),
+            "sfx_gain_db": F("num", -4.0, T, "the sound's peak relative to the speech's peak, dB"),
+        },
         "title": {
             "cy": F("int", 1170, T, "title box centre y (plan.banner_cy overrides)"),
             "size": F("int", 64, T, "title base size, px (auto-shrinks to fit)"),
@@ -284,7 +295,7 @@ def _check(typ, v):
     num = lambda x: isinstance(x, (int, float)) and not isinstance(x, bool)
     return {"str": lambda: isinstance(v, str), "int": lambda: isinstance(v, int) and not isinstance(v, bool),
             "num": lambda: num(v), "bool": lambda: isinstance(v, bool), "color": lambda: _is_color(v),
-            "str|null": lambda: v is None or isinstance(v, str), "num|null": lambda: v is None or num(v),
+            "str|null": lambda: v is None or isinstance(v, str), "num|null": lambda: v is None or num(v), "color|null": lambda: v is None or _is_color(v),
             "num|source": lambda: v == "source" or num(v),
             "list[num]": lambda: isinstance(v, list) and all(num(x) for x in v),
             "list[str]": lambda: isinstance(v, list) and all(isinstance(x, str) for x in v)}[typ]()

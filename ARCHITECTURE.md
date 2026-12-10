@@ -98,7 +98,8 @@ SETUP.md                   # every tool + API with a CHECK and a FIX
   the same format. Both play as full-screen takeovers with the captions on top, and each one's
   source line is written into the project's posting kit. Every borrowed listening shot is
   measured by `listener_check.py` (YuNet landmarks, lips opening and closing) before the reframe,
-  and the build refuses one where the listener is talking (style `broll.listener_check`). The post text (TikTok caption, YouTube
+  and the build refuses one where the listener is talking (style `broll.listener_check`). The `flash` hook join (`flash.py`) draws a white flash with a light leak over the hook -> body cut
+  as a reel-recut overlay on the top layer, and mixes in a synthesized whoosh-into-boom in the loudness pass. The post text (TikTok caption, YouTube
   Shorts title and description) is one `clipNN/post_kit.json` per clip, written from the clip's
   heard transcript and checked by `post_kit.py` (keyword placement, numbers and quotes against the
   transcript, platform limits, bait) before it writes the clip's block into the posting kit

@@ -77,9 +77,15 @@ the card renderer (`render_graphic.py` → `graphics/<id>.mov`), `charts` = the 
 | `reframe.max_punch` | num | `1.12` | reframe | largest punch-in scale; also capped so the source window stays >= the canvas width (no upscaling) |
 | `hook.enabled` | bool | `true` | reframe, finish | play the plan's cold-open hook; false ignores plan.hook |
 | `hook.length_s` | list[num] | `[3, 5]` | reframe | expected hook length [min, max]; outside it warns |
-| `hook.join` | str | `"dip"` | reframe, finish | hook -> body join: dip = into the dark and back out over the tail/lead; cut = a hard cut (keep tail/lead short: they only protect the words' edges) (one of "dip", "cut") |
+| `hook.join` | str | `"dip"` | reframe, finish | hook -> body join: dip = into the dark and back out over the tail/lead; cut = a hard cut (keep tail/lead short: they only protect the words' edges); flash = a hard cut under a white flash with a light leak and a whoosh-into-boom sound (hook.flash) (one of "dip", "cut", "flash") |
 | `hook.join_tail_s` | num | `0.3` | reframe, finish | silent tail after the hook's last word (dipping to dark with join dip) |
 | `hook.join_lead_s` | num | `0.3` | reframe | silent lead-in before the body's first word (rising from dark with join dip) |
+| `hook.flash.white_s` | num | `0.25` | finish | how long the frame is solid flash colour, centred on the cut |
+| `hook.flash.color` | color | `"#FFFFFF"` | finish | the flash |
+| `hook.flash.glow` | color | `"accent"` | finish | the light leak: rises from the bottom over the hook's last frame, burns a band at the bottom of the flash's last frame, tints the body's first frame at the top |
+| `hook.flash.edge` | color or null | `null` | finish | a fringe at the light leak's leading edge (a film-burn look, e.g. dark); null = a plain glow |
+| `hook.flash.sfx` | bool | `true` | finish | a whoosh into a sub boom under the flash, synthesized (flash.py; no API) |
+| `hook.flash.sfx_gain_db` | num | `-4.0` | finish | the sound's peak relative to the speech's peak, dB |
 | `hook.title.cy` | int | `1170` | finish | title box centre y (plan.banner_cy overrides) |
 | `hook.title.size` | int | `64` | finish | title base size, px (auto-shrinks to fit) |
 | `hook.title.max_lines` | int | `3` | finish | plan.banner with more lines warns |

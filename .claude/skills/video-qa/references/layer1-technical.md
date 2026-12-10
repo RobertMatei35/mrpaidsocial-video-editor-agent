@@ -47,7 +47,8 @@ Parse the log (all of this prints to stderr):
   line — collect its `pts_time:` values (these are hard visual discontinuities). Two
   spikes ≤ 100ms apart = a single-frame glitch / stray frames (`flash_frame`). If the
   first spike is within 2 frame-durations of a manifest cut, it is HIGH and anchors to
-  that cut; otherwise MEDIUM. (Isolated single spikes are just cuts — expected.)
+  that cut; otherwise MEDIUM. (Isolated single spikes are just cuts — expected.) Skip pairs
+  inside `intentional.flashRegions` (a deliberate flash transition over a cut).
 
 ## Pass 2 — audio filters (one decode: silence + stats + loudness)
 

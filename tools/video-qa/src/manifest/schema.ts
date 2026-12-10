@@ -60,6 +60,7 @@ export const editManifestSchema = z.object({
       blackRegions: z.array(timeRange).optional(),
       silentRegions: z.array(timeRange).optional(),
       stillRegions: z.array(timeRange).optional(),
+      flashRegions: z.array(timeRange).optional(),
       loudnessTarget: z
         .object({ lufs: z.number(), tolerance: z.number().nonnegative().optional() })
         .optional(),

@@ -18,7 +18,7 @@ for a full working example.
 | `banner_end` | number | optional OUTPUT seconds after which the banner disappears (a hook title for the opening beat only); omit for a persistent banner |
 | `banner_until` | number | same, in ORIGINAL seconds (mapped through the cuts like captions) — use it when the title must end exactly at a source point, e.g. the end of a cold-open hook, whatever the pause removal takes out before it |
 | `banner_fade` | number | seconds the banner takes to fade out before `banner_end` / `banner_until` (default 0 = it pops off). Match it to a dip or transition under it so the title leaves with the picture |
-| `overlays` | [{media\|image, start\|at_word, end\|duration, fade, x, y, scale, lead}] | graphics drawn above the banner, under the captions. `media` (or the older `image`) is a PNG with alpha **or a video with alpha** (ProRes 4444 `.mov`, VP9 `.webm` with alpha, or qtrle `.mov`); see "Overlays" below |
+| `overlays` | [{media\|image, start\|at_word, end\|duration, fade, x, y, scale, lead, layer, flash}] | graphics drawn above the banner, under the captions (`layer: "top"`: above everything). `media` (or the older `image`) is a PNG with alpha **or a video with alpha** (ProRes 4444 `.mov`, VP9 `.webm` with alpha, or qtrle `.mov`); see "Overlays" below |
 | `captions` | [{start,end,text}] | times in ORIGINAL seconds; text is the cleaned phrase. <= ~6 words, <= 2 lines |
 | `captions[].active` | int | optional word-level karaoke: index of the word being spoken, drawn in `highlight_color` at `active_scale`. Emit one caption entry per word state of a page (same text, consecutive windows) |
 | `captions[].emphasis` | [int] | optional word indices drawn in `emphasis_color` at `emphasis_scale` for the whole page |
@@ -90,6 +90,8 @@ cut. Each entry:
 | `fade` | alpha fade in/out, seconds (default 0.3) |
 | `x`, `y` | top-left on the canvas, px. The default centres the media; a full-frame PNG sits at 0,0 |
 | `scale` | resize the media first (default 1) |
+| `layer` | `"under_captions"` (default: above the banner, under captions and callouts) or `"top"`: above everything, for a transition that must cover the captions too (a white flash) |
+| `flash` | `true` declares the overlay's OUTPUT window as `intentional.flashRegions` in the QA manifest: a deliberate flash is two scene spikes a few frames apart, which video-qa otherwise reports as a `flash_frame` |
 
 - A video plays in OUTPUT time from its first frame at the overlay's start, at the output frame rate. Pause removal inside its window does not cut the graphic. If the video is shorter than the window, its last frame holds.
 - Pixels where the media is transparent are left exactly as the base video. Verify with a masked PSNR against a render without the overlay.

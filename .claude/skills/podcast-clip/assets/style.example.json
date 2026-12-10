@@ -47,6 +47,14 @@
     "join": "dip",
     "join_tail_s": 0.3,
     "join_lead_s": 0.3,
+    "flash": {
+      "white_s": 0.25,
+      "color": "#FFFFFF",
+      "glow": "accent",
+      "edge": null,
+      "sfx": true,
+      "sfx_gain_db": -4.0
+    },
     "title": {
       "cy": 1170,
       "size": 64,

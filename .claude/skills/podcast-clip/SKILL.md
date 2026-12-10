@@ -399,8 +399,23 @@ The rule then changes in that version only; older versions keep reproducing thei
   jump cuts in a clip read as "rough reframes", 4–8 did not.
 - Picture to the bottom with a soft dark caption bed, no blank band.
 - Cold open: the speaker SAYING the claim the title states. The join is a style choice: `dip`
-  (into the dark over a 0.3 s silent tail, rising out over a 0.3 s lead) or `cut` (a hard cut;
-  the tail and lead only protect the words' edges).
+  (into the dark over a 0.3 s silent tail, rising out over a 0.3 s lead), `cut` (a hard cut;
+  the tail and lead only protect the words' edges) or `flash` (below).
+- **The flash join** (`hook.join: "flash"`, `hook.flash`; `scripts/flash.py`). A hard cut under a
+  flash of solid colour. It was modelled on a reference reel: one frame of light leak rising
+  from the bottom over the hook, `white_s` (0.25 s) of solid flash with the cut in its middle, one
+  frame of the flash burning out over a band of light leak, and one frame of leak fading at the
+  top of the clip. The colours come from the style: `color` (white), `glow` (the accent), and an
+  optional `edge` fringe for a film-burn look. The sound is synthesized, not lifted from the
+  reference: air and a low swell rise for 0.22 s, a sub boom (pitch dropping 80 -> 36 Hz) with a
+  thump and a click hits on the flash's first frame, and it stops 0.12 s after the flash. Its
+  peak sits `sfx_gain_db` from the speech peak. The overlay goes to reel-recut with
+  `layer: "top"` (above the title and captions; the white must be white) and `flash: true`
+  (declared to video-qa as `intentional.flashRegions`, or the flash fails QA as a `flash_frame`
+  at the seam). The sound is mixed in the loudness pass's single encode.
+  `flash.py preview <style> <dir>` shows the frames and writes the sound to judge on its own. Check
+  on the render: the audio differs from a `cut` build only around the join, and QA L1 reports no
+  flash frame.
 - Speakers named the first time they appear.
 - A cutaway to the listener shows them listening: mouth closed or still, never talking over the
   speaker's voice. The build enforces it (`broll.listener_check`); see "Planning the enhancements".
