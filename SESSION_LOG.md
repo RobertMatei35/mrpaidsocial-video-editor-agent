@@ -1087,3 +1087,23 @@ on its first frame, a noise wash through it, the low end stopping ~0.1 s after.
   join with `edge: "dark"` (it resolves exactly like the scratch style v5b was built with); the scratch
   styles `podcast-flash@1/@2` were deleted, `clip01/plan.json` (v5b) now names podcast@2, so v5a's plan no
   longer resolves. No other clip edited or rendered. Post kit and canvas point at v5b.
+
+## 2026-12-10 — Clips 4 and 5 rebuilt with the updated podcast@2 (podcast-clip)
+
+The reviewer asked for clips 4 and 5 in the current podcast@2 look (flash join, full-height close-ups,
+inserts that fill the width, the listener gate). New versions, no code change.
+
+- Clip 4 v3: the contained wide shot on a spoken word would now be refused (too short), so it became a
+  split screen for the same words. The speaker's own close-up camera fills a 9:8 top panel, and the
+  listener comes from the episode's wide shot below, slowed to 0.75. The split starts on the word and
+  ends in the next pause, not at a camera cut: the borrowed wide shot ran out before the cut.
+- Clip 5 v2: the page capture was cropped to fill the width at ~970 px tall. The listener cutaway
+  had run into the listener's own "Here": its last 0.3 s covered the word, while he was mid-movement
+  passing a book. It now ends 0.5 s before that word, slowed to 0.6 to keep its length.
+  The meter judged it "unclear" (the head was down), so it was cleared by eye at 0.1 s steps.
+- Lesson: with full-height close-ups in the hook, the face sits higher and a top title touches the
+  forehead (the build warns). Moving the title to the chest would cover the mouth in a close-up, so
+  it stays at the top when the eyes are clear; check the frames, not only the warning.
+- Verified: durations equal the previous versions, -14.6 LUFS, TP -1.4, split and insert edges on the
+  render's scene cuts, flash frames match clip 1 v5b, local video-qa 0 critical/high/medium.
+  The post kit still points at the delivered versions until the reviewer picks.
