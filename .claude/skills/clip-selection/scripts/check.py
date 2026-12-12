@@ -14,6 +14,8 @@ What it checks (it never judges value; the scores come from the rubric, by hand)
   - every span starts after a sentence end and ends on one; every cut removes whole clauses
     (a flagged edge can be waived with boundary_waivers when the captions missed punctuation)
   - gates and scores filled, with reasons; value_types from the three allowed
+  - no kept word falls in a `skipped` part of the episode (intro teaser, ad read, subscribe ask)
+  - the cold open (the hook line in the source, pauses included) lasts hook_len_s (3-5 s)
   - the finished length: body after pause removal + cold open + join padding + end hold
 Weights, the length rule and the counts come from references/rubric.md (the ```json block)."""
 import json, math, re, sys
@@ -147,7 +149,7 @@ def boundaries(c, words):
     return [(t, p) for t, p in out if not any(abs(w["t"] - t) <= 1.0 and w.get("reason") for w in waived)]
 
 
-def check(c, words, r, pc):
+def check(c, words, r, pc, skipped=()):
     """(errors, warnings, computed) for one candidate."""
     E, W, cid = [], [], c.get("id", "?")
     for k in ("id", "name", "spans", "hook_line", "payoff_line", "meaning_check", "who_relates", "gates"):
@@ -174,6 +176,19 @@ def check(c, words, r, pc):
         E.append(f"hook_line is not verbatim in the kept words: \"{c['hook_line']}\"")
     if pay is None:
         E.append(f"payoff_line is not verbatim in the kept words: \"{c['payoff_line']}\"")
+    if hook is not None:
+        lo, hi = r["hook_len_s"]
+        # measured like podcast-clip's plan.hook: first onset to the last word's end, pauses included
+        hl = words[hook[-1]]["t"] - words[hook[0]]["t"] + est_dur(words[hook[-1]]["w"])
+        if not lo <= hl <= hi:
+            E.append(f"cold open \"{c['hook_line']}\" lasts ~{hl:.1f} s; it must be {lo}-{hi} s "
+                     f"(pick a longer or shorter line, verbatim)")
+    for s in skipped:
+        s0, s1 = s["span"]
+        inside = [words[i] for run in runs for i in run if s0 <= words[i]["t"] < s1]
+        if inside:
+            E.append(f"keeps {len(inside)} word(s) from a skipped part ({s.get('what', '?')}, {fmt(s0)}-{fmt(s1)}): "
+                     f"cut it out or move the span")
     if len(tokens(c["hook_line"])) > r["hook_max_words"]:
         W.append(f"hook_line has {len(tokens(c['hook_line']))} words (> {r['hook_max_words']})")
     for t, p in boundaries(c, words):
@@ -301,7 +316,7 @@ def main():
         if cid in ids:
             errors.append(f"{cid}: duplicate id")
         ids.add(cid)
-        E, W, comp = check(c, words, r, pc)
+        E, W, comp = check(c, words, r, pc, doc.get("skipped", []))
         errors += [f"{cid}: {e}" for e in E]
         warnings += [f"{cid}: {w}" for w in W]
         c["_comp"] = comp

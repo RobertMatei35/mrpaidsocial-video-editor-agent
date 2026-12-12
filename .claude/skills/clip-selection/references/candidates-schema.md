@@ -32,7 +32,7 @@ title uploads with; the episode's own channel is never counted; hits before `air
 | `cuts` | `[[c0, c1], …]` removals inside the spans (words starting in `[c0, c1)` go) |
 | `value_types` | one or two of `useful`, `impressive`, `contrarian` |
 | `who_relates` | one line: who lives or fears this and why a stranger cares |
-| `hook_line` | the cold-open line, **verbatim** from the transcript, inside the spans |
+| `hook_line` | the cold-open line, **verbatim** from the transcript, inside the spans, 3-5 s spoken (`hook_len_s`) |
 | `payoff_line` | the line that lands the point, **verbatim**, inside the spans |
 | `meaning_check` | one sentence: what the speaker means in the original order, and that the cut version still says it |
 | `gates` | `{stake, standalone, payoff, meaning}`, each `{"pass": true\|false, "why": "…"}` |

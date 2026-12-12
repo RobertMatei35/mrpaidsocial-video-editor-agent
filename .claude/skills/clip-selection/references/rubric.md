@@ -52,7 +52,7 @@ spans from far apart is fine when the second span answers the first in the speak
 |---|---|---|---|
 | `value` | one sharp useful / impressive / contrarian point, said in the clip, with its reason or number | a real point, but soft or generic ("relationships matter") | anecdote only; the point lives in the title |
 | `relatability` | a situation most viewers are in or fear (a boss, debt, a breakup, a parent ageing) | a niche but recognisable group (founders, students) | the guest's own life only |
-| `hook` | the cold-open line names the topic and makes a bold claim in the first 2 s, under `hook_max_words` words | clear topic, flat claim, or slightly long | needs context, a pronoun with no referent, or a slow build |
+| `hook` | the cold-open line names the topic and makes a bold claim in the first 2 s, under `hook_max_words` words (the line itself must last `hook_len_s`, 3-5 s: the checker refuses others) | clear topic, flat claim, or slightly long | needs context, a pronoun with no referent, or a slow build |
 | `standalone` | zero context needed; the speaker sets the scene in the first sentence | one small gap a viewer can infer | leans on earlier talk |
 | `payoff` | the last line lands the point (a number, a verdict, a reversal) and the clip ends on it | a payoff, then a few seconds of wind-down that can't be cut | weak or trailing ending |
 | `condense` | cuts fall at sentence or clause ends and leave a natural flow at the target length | some cuts are tight but clean | only reaches length through choppy or meaning-risky cuts |
@@ -73,6 +73,7 @@ every example after the first. Cuts land between whole clauses.
   "scale_max": 5,
   "length": {"min_s": 10, "target_max_s": 60, "step_s": 5, "penalty_per_step": 2},
   "hook_max_words": 12,
+  "hook_len_s": [3, 5],
   "min_candidates": 20,
   "top_n": 10
 }

@@ -30,14 +30,15 @@ folder. The judging is yours, by the rubric; `scripts/check.py` checks the mecha
    `python scripts/transcript.py source/auto-words.json source/transcript.txt`.
 2. **Map the episode.** Read the whole transcript. In `candidates.json` write `map` (topics and
    stories with their spans, including threads that come back later) and `skipped` (intro
-   teaser, ad reads, subscribe asks). Nothing in `skipped` becomes a candidate.
+   teaser, ad reads, subscribe asks). No candidate keeps a word from a `skipped` part: the
+   checker refuses it.
 3. **Generate broadly, judge later.** Write at least `min_candidates` (20) candidates before
    scoring any. A candidate is one span, one span with internal cuts, or 2-3 spans from anywhere
    in the episode joined in the speaker's order. Do not drop a strong story because it is long
    or needs heavy cuts: condense it (rubric, "Long is not a penalty").
 4. **Fill each candidate:** spans and cuts (episode seconds), value types, who relates, the hook
    line and payoff line copied **verbatim** from the transcript (the hook inside the spans: it
-   becomes the cold open), the meaning check, the four gates with reasons, and, for those that
+   becomes the cold open, and must last 3-5 s spoken), the meaning check, the four gates with reasons, and, for those that
    pass, the six scores with a one-line reason each.
 5. **Check and rank:** `python scripts/check.py <project>/candidates.json`. Fix every error
    (a line not verbatim, a span or cut edge mid-clause, a missing reason). It prints the ranking
