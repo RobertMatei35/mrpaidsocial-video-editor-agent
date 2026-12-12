@@ -1107,3 +1107,31 @@ inserts that fill the width, the listener gate). New versions, no code change.
 - Verified: durations equal the previous versions, -14.6 LUFS, TP -1.4, split and insert edges on the
   render's scene cuts, flash frames match clip 1 v5b, local video-qa 0 critical/high/medium.
   The post kit still points at the delivered versions until the reviewer picks.
+- 2026-12-10: the reviewer kept clip 4 v3 and clip 5 v2; the post kit points at them (post text checks pass).
+
+## 2026-12-12 — Moment selection reworked: clip-selection skill; far-apart spans (podcast-clip)
+
+The reviewer found the picked moments underperforming: personal anecdotes with nothing at stake for a
+stranger, the lesson carried only by the hook title, strong long stories dropped as "needing heavy
+cuts" while kept ones ran 83-91 s against 60 s, no ranking, no check of other channels.
+
+- New skill `clip-selection` (runs once per episode, before podcast-clip): episode map → 20+
+  candidates (a span, a span with cuts, or 2-3 far-apart spans) → hard gates → weighted rubric →
+  ranked top 10 with verbatim hook/payoff lines and three titles each. A clip must be useful,
+  impressive or contrarian; a story is only the vehicle. Over 60 s is scored down (−2 per started
+  5 s), not rejected. Weights and limits live in `references/rubric.md`.
+- Scripts: `transcript.py`, `check.py` (verbatim match, clause-clean span/cut edges, length
+  estimate, ranking, renders `moments.md`, refuses to overwrite a hand-written one),
+  `already_clipped.py` (YouTube search by guest + topic words; shown, never scored).
+- podcast-clip: `join_segs.py` joins spans from separate segments into one segment; `build_clip.py`
+  refuses a join no insert covers (reviewer: joins hidden under a cutaway or B-roll). Step 1 now
+  routes to clip-selection. Routing, ARCHITECTURE.md and BACKLOG T3 updated.
+- Reviewer decisions: new skill (not a podcast-clip section); no selection log; no calibration on
+  past episodes; past projects and delivered videos are not touched; the rubric is tuned on the first
+  new episode.
+- Verified on scratch copies: a delivered clip rebuilt before and after the build change is
+  byte-identical (render and vertical); the length estimate is within 3 s of five delivered renders;
+  `already_clipped.py` found the known competitor uploads. Not yet tested: a full render from a
+  joined segment, and a whole-episode run (both on the first new episode).
+- Lesson: YouTube search on a spoken quote finds nothing; clip channels title uploads with the
+  guest's name and the topic, so search by those and read the hits.

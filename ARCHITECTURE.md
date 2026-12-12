@@ -20,7 +20,11 @@ every real edit without ever carrying the edit's private details.
                            #   graphics, cold-open hook, name tags; plan.json → build_clip.py → reel-recut.
                            #   Versioned clip styles (style.py), punch-ins, B-roll inserts, HyperFrames
                            #   cards (render_graphic.py), sourced charts (render_chart.py), and an
-                           #   enhancement planner (plan_enhancements.py)
+                           #   enhancement planner (plan_enhancements.py); join_segs.py joins far-apart
+                           #   spans into one segment (joins hidden under inserts)
+  clip-selection/          # long episode → ranked moments BEFORE podcast-clip: episode map, 20+ candidates,
+                           #   hard gates, weighted rubric (references/rubric.md), check.py (verbatim lines,
+                           #   clean cut edges, length estimate, ranking, moments.md), already_clipped.py
   reel-style-clone/        # reference reel → STYLE-GUIDE.md + build directives
   arcads-video-edit/       # multi-take screen+camera+mic demo → EDL base cut → motion-graphics pass
   recap-video/            # event recap: per-line takes, supplied B-roll, split/full layouts, exact assembly
@@ -86,6 +90,11 @@ SETUP.md                   # every tool + API with a CHECK and a FIX
   `video-review-canvas` → revision rounds (notes readback, frame-evidence per note,
   `edl-tighten` for pacing, new file per version, same slug) → optional `capcut-export`.
 - **The creator's own signature reel look** → `reel-recut` (one JSON spec, deterministic).
+- **Which moments of an episode to clip** → `clip-selection`, once per episode: the agent maps the
+  transcript and judges 20+ candidates against an editable rubric (gates, then weighted scores);
+  `check.py` verifies the quoted lines are verbatim, cut edges fall at clause ends, estimates the
+  finished length and renders the ranked `moments.md` from `candidates.json`. `already_clipped.py`
+  counts other channels' uploads of a moment (YouTube search, no download). The picks feed podcast-clip.
 - **A 16:9 podcast or interview episode → vertical clips** → `podcast-clip`: per clip a
   `plan.json` (range, cold-open hook, camera shots, title, people) drives `build_clip.py`, which
   reframes the segment to 9:16 (YuNet face track, lazy camera, stacks, wide/panel source

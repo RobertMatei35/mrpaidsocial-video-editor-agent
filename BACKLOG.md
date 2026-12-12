@@ -75,22 +75,36 @@ Status values: `todo` · `in_progress` · `blocked` · `done`
   HIGH dead-air finding at the end (1.27 s) is gone.
 
 ## T3 — Moment-scoring skill
-- priority: 3 · effort: medium · status: todo · blocked_by: —
-- why: moments are picked by hand from auto-captions (`moments.md`); nothing checks viewer stake or
-  whether other channels already posted the moment (4+ channels posted the reviewed moment within
-  3 days).
-- change: new skill `clip-selection` that turns an episode transcript into `candidates.json`, ranked.
-  Per candidate: `range`, `hook_line`, `payoff_line`, scores 0–5 for `viewer_stake`,
-  `contrarian_or_emotional`, `standalone_clarity`, `payoff_position`, `visualizable` (can B-roll or a
-  graphic illustrate it), plus `already_clipped` (count of Shorts found by searching the key quote on
-  YouTube) and a one-line rationale. Keep the rubric in `references/rubric.md`.
-- files: `.claude/skills/clip-selection/` (new), routing line in `video-edit-pipeline/SKILL.md`,
-  `ARCHITECTURE.md`.
+- priority: 3 · effort: medium · status: built, awaiting the first real episode · blocked_by: —
+- why: picks underperformed. Personal anecdotes with no stake for a stranger; value carried only by the
+  title; strong long stories rejected instead of condensed, kept ones left over length (83-91 s against
+  60 s); no ranking; "why it works" described instead of tested; no check of other channels (4+ posted
+  a reviewed moment within 3 days).
+- change (2026-12-12): new skill `clip-selection`: episode map → 20+ candidates (one span, a span with
+  cuts, or 2-3 far-apart spans) → hard gates (stake, standalone, payoff, meaning, min length) → weighted
+  rubric in `references/rubric.md` (value 25, relatability 20, hook 20, standalone 15, payoff 10,
+  condense 10; −2 per started 5 s over 60 s) → ranked top 10 with verbatim hook/payoff lines and three
+  titles each. `check.py` (verbatim match, clause-clean edges, length estimate, ranking, `moments.md`),
+  `transcript.py`, `already_clipped.py` (shown, not scored). podcast-clip gained `join_segs.py` for
+  far-apart spans (joins hidden under inserts; the build refuses an uncovered join). The selection log
+  and calibration on past episodes were dropped (reviewer's call); the rubric is tuned on the first new
+  episode.
+- files: `.claude/skills/clip-selection/` (new), `podcast-clip/scripts/join_segs.py` (new),
+  `podcast-clip/scripts/build_clip.py` (`check_joins`), `podcast-clip/SKILL.md`,
+  `video-edit-pipeline/SKILL.md`, `ARCHITECTURE.md`.
 - acceptance:
-  - [ ] run on the current podcast episode produces ≥ 10 ranked candidates with all fields filled
-  - [ ] every `hook_line` / `payoff_line` is verbatim from the transcript (string match)
-  - [ ] `already_clipped` filled for the top 5
-- evidence: —
+  - [ ] run on a new episode produces ≥ 20 candidates and a ranked top 10 with all fields filled
+  - [x] every `hook_line` / `payoff_line` is verbatim from the transcript (`check.py` string match)
+  - [ ] `already_clipped` filled for the top 5 of that episode
+  - [ ] a clip built from far-apart spans of that episode, joins covered
+  - [x] existing plans build byte-identical after the `build_clip.py` change
+- evidence (2026-12-12, scratch copies only): `check.py` caught a non-verbatim hook and payoff, a
+  mid-sentence span end, a mid-clause cut and a wrong value type, and refused `--write`; its length estimate
+  came within 3 s of five delivered renders. `already_clipped.py` found the three competitor uploads
+  known for a past episode (1 channel each, 3-4 days after air) and none for a fourth moment; the
+  date filter dropped a 2018 talk. A delivered clip rebuilt before and after the change: identical
+  SHA-256 for the render and the vertical. `join_segs.py` joined two spans from two segments (110.8 s);
+  its fitted offsets matched the build logs within 0.005 s.
 
 ## T4 — Retention devices in the podcast lane
 - priority: 4 · effort: medium · status: done · blocked_by: —

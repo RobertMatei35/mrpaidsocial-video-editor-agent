@@ -8,7 +8,7 @@ description: >
   clip into a finished reel", "do the full edit", "make this look like their
   winning ads", or a revision request on a previously delivered edit. It routes
   every stage to the right specialist skill (reel-style-clone, branded-ad-edit,
-  reel-recut, podcast-clip, arcads-video-edit, recap-video, talking-head-image-overlays, hook-splitter, edits-hook-overlay,
+  reel-recut, clip-selection, podcast-clip, arcads-video-edit, recap-video, talking-head-image-overlays, hook-splitter, edits-hook-overlay,
   pre-shoot-edit (the split-screen edit built from the script before filming, take dropped in on edit day),
   sound-design, ai-audio-sound-design,
   video-qa, video-review-canvas, edl-tighten, hook-variations, naming-convention,
@@ -92,7 +92,9 @@ the shared footage catalog. These receipts add no user approval gates.
    - a **single talking head + a brand** → Stages 1–7 below (branded-ad-edit).
    - the creator's **own signature reel look** (banner, karaoke captions, callouts,
      silence-cut pacing) → **reel-recut**, then Stages 4–6.
-   - a **16:9 podcast or interview episode** to be cut into vertical clips → **podcast-clip**
+   - a **16:9 podcast or interview episode** to be cut into vertical clips → **clip-selection**
+     first (episode map, 20+ candidates, gates, weighted rubric, ranked top 10 with three hook
+     titles each; the user picks the moments and titles), then **podcast-clip** per picked moment
      (face-tracked 9:16 reframe, dialogue stacks, the source's graphics shown, spoken cold-open
      hook, verbatim karaoke captions, name tags; one `plan.json` per clip, built on reel-recut),
      then Stages 4–6. The look is a versioned clip style (`plan.style`, e.g. `podcast@2`). If
@@ -308,7 +310,9 @@ draft opens before telling the user it is ready.
 | One body + many hooks → one video per hook (hook A/B batch) | hook-variations |
 | Naming a batch of deliverables so the files say what they are | naming-convention |
 | Spec-driven short-form recut style (the creator's own look, or a graphics-free raw cut) | reel-recut |
+| Which moments of a long episode to clip (ranked candidates, gates, rubric, already-clipped count) | clip-selection |
 | 16:9 podcast / interview episode → 9:16 clips (reframe, stacks, cold-open hook, verbatim karaoke, name tags) | podcast-clip |
+| A clip from far-apart spans of one episode (joined segment, joins under inserts) | podcast-clip (`join_segs.py`) |
 | A versioned clip look (`podcast@N`: grade, captions, hook join, ending, loudness) or a change to one | podcast-clip (`style.py`, styles/) |
 | Visual-change gaps in a podcast clip → proposed punch-ins, inserts, cards, charts | podcast-clip (`plan_enhancements.py`) |
 | Number / quote / headline takeover cards for a podcast clip (HyperFrames, alpha) | podcast-clip (`render_graphic.py`) |

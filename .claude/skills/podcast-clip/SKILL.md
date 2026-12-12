@@ -53,11 +53,12 @@ static weights need matplotlib and fontTools (SETUP.md § 7b). No paid API. Ever
 
 ## Workflow
 
-1. **Pick moments** from the auto-caption transcript; write each one's range, why it works and
-   **three hook title options** into the project's `moments.md` (see the reviewer rule "The hook
-   title is the bold idea the clip argues"). Show the user the moments with their three titles
-   and let them pick a title per moment. Do not choose it for them. Record the pick in
-   `moments.md`. A clip is not planned until its title is picked.
+1. **Pick moments with the `clip-selection` skill**: it maps the episode, judges 20+ candidates
+   against its rubric and writes the ranked `candidates.json` + `moments.md` with three hook title
+   options per moment. The user picks a title per moment; a clip is not planned until its title
+   is picked. Each picked candidate gives the plan its spans, cuts and cold-open line (episode
+   seconds: subtract the fitted offset for segment seconds). A candidate with far-apart spans is
+   built from a joined segment (see "Far-apart spans").
 2. **Download** each moment as a segment with a few seconds of margin:
    `yt-dlp --download-sections "*START-END" -f "bv*+ba" -o source/segNN.mkv <url>`. The section
    starts at a keyframe, not at START, so never assume the segment's zero; the offset is fitted
@@ -225,6 +226,28 @@ audio is never used, and the render's audio stays bit-identical to a build witho
   fills a 1080 x 960 panel). Never take the speaker's panel from other footage: their lips would not
   match the words. Run the split to the next camera cut rather than back to the same camera for
   half a second.
+
+## Far-apart spans (joined segments)
+
+A clip can join 2-3 spans from anywhere in the episode, in the speaker's order (a setup at minute
+20, its payoff at minute 85). Download each span as its own segment (step 2), then
+`python scripts/join_segs.py <project> join01 seg06.mkv:<a>-<b> seg07.mkv:<a>-<b>` (episode
+seconds, as `candidates.json` gives them). It fits each segment's offset (whisper on its first
+60 s; `--offset seg=<s>` reuses a known one), cuts each span with `--pad` 0.3 s either side, and
+writes `source/join01.mkv` (H.264 CRF 12, FLAC, a 10 ms audio fade at each join),
+`source/join01-words.json` (the caption words on the joined timeline) and
+`source/join01.mkv.join.json` (sections and join times).
+
+From there the joined file is an ordinary segment: plan `seg: "join01.mkv"` and
+`caption_words: "source/join01-words.json"`, then audio16 + whisper, `analyze_seg.py` and
+`track_faces.py` as usual (the fitted offset comes out near 0). The source camera cut at a join
+shows up as a shot change.
+
+- **Every join is hidden under an insert** (reviewer decision): a listening cutaway or B-roll over
+  the join, at least 0.1 s each side. A join inside a plan cut moves the seam to that cut, so the
+  insert covers the whole cut. The build refuses an uncovered join and a cold open that crosses one.
+- Plain segments have no `.join.json`, so the check never runs for them: an existing plan builds
+  byte-identical to before (verified by rebuilding a delivered clip before and after the change).
 
 ## Graphic cards (HyperFrames)
 

@@ -1264,6 +1264,29 @@ def check_plan(plan):
         print(f"warning: title has {len(plan['banner'])} lines; the style allows {hk['title']['max_lines']}")
 
 
+def check_joins(plan, inserts):
+    """A segment made by join_segs.py carries its joins (<seg>.join.json). Every join inside the body
+    must sit under an insert (a cutaway or B-roll): the speaker visibly jumps between two moments of the
+    episode there. A join inside a plan cut moves the seam to that cut, so the insert covers the cut. The
+    cold open must come from one section. Plain segments have no sidecar and skip this."""
+    side = ROOT / "source" / (plan["seg"] + ".join.json")
+    if not side.exists():
+        return
+    joins = json.loads(side.read_text(encoding="utf-8"))["joins"]
+    a, b = plan["range"]
+    if plan.get("hook") and any(plan["hook"][0] < j < plan["hook"][1] for j in joins):
+        raise SystemExit(f"the hook {plan['hook']} crosses a join of {plan['seg']}: take the cold open from one section")
+    covers = [(i["seg_t"], i["seg_t"] + i["frames"] / FPS) for i in inserts if i.get("piece", "body") == "body"]
+    for j in joins:
+        if not a < j < b:
+            continue
+        w0, w1 = next(((c0, c1) for c0, c1 in plan.get("cuts", []) if c0 <= j <= c1), (j, j))
+        if not any(s <= w0 - 0.1 and e >= w1 + 0.1 for s, e in covers):
+            raise SystemExit(f"join at {j:.2f}s of {plan['seg']} is not covered: put an insert (a listening "
+                             f"cutaway or B-roll) over {w0 - 0.1:.2f}-{w1 + 0.1:.2f}s")
+        print(f"join at {j:.2f}s: covered by an insert")
+
+
 def load_words(plan):
     """The episode's platform auto-caption words [{t, w}] (episode seconds)."""
     p = ROOT / plan.get("caption_words", "source/auto-words.json")
@@ -1359,6 +1382,7 @@ def main():
         return
     said = spoken(plan, words)
     inserts = plan_inserts(clip, plan, said, pieces)
+    check_joins(plan, inserts)
     check_listeners(clip, plan)
     punches = punch_plan(clip, plan, words)
     if punches:

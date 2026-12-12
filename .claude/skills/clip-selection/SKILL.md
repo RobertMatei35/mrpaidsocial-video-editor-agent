@@ -1,0 +1,73 @@
+---
+name: clip-selection
+description: >-
+  Pick which moments of a long podcast or interview episode become short-form clips, BEFORE any
+  clip is planned or cut: map the whole episode, generate 20+ candidates (single spans, spans
+  with internal cuts, or 2-3 far-apart spans joined in the speaker's order), reject those that
+  fail the hard gates (no stake for a stranger, needs the episode, no payoff, cut changes the
+  meaning), score the rest on a weighted rubric (value, relatability, hook, standalone, payoff,
+  clean condensing), and hand the reviewer a ranked top 10 with verbatim hook and payoff lines
+  and three hook titles each. Use for "find the best clips in this episode", "which moments
+  should we cut", "shortlist this podcast", "pick moments", "what's clippable here", or before
+  podcast-clip's planning on any new episode. Not for cutting or rendering a chosen moment
+  (podcast-clip) or for splitting a recording of separate takes (hook-splitter).
+---
+
+# clip-selection: episode → ranked moments
+
+Runs once per episode, before podcast-clip plans any clip. The output is `candidates.json`
+(machine-readable, the source of truth) and `moments.md` (rendered from it) in the project
+folder. The judging is yours, by the rubric; `scripts/check.py` checks the mechanics and ranks.
+
+**Read [references/rubric.md](references/rubric.md) before judging anything.** The schema is in
+[references/candidates-schema.md](references/candidates-schema.md).
+
+## Process
+
+1. **Words and transcript.** Get the episode's caption words as podcast-clip does
+   (`yt-dlp --skip-download --write-auto-subs --sub-langs en-orig --sub-format json3 <url>`, then
+   podcast-clip's `yt_words.py` → `source/auto-words.json`). Then
+   `python scripts/transcript.py source/auto-words.json source/transcript.txt`.
+2. **Map the episode.** Read the whole transcript. In `candidates.json` write `map` (topics and
+   stories with their spans, including threads that come back later) and `skipped` (intro
+   teaser, ad reads, subscribe asks). Nothing in `skipped` becomes a candidate.
+3. **Generate broadly, judge later.** Write at least `min_candidates` (20) candidates before
+   scoring any. A candidate is one span, one span with internal cuts, or 2-3 spans from anywhere
+   in the episode joined in the speaker's order. Do not drop a strong story because it is long
+   or needs heavy cuts: condense it (rubric, "Long is not a penalty").
+4. **Fill each candidate:** spans and cuts (episode seconds), value types, who relates, the hook
+   line and payoff line copied **verbatim** from the transcript (the hook inside the spans: it
+   becomes the cold open), the meaning check, the four gates with reasons, and, for those that
+   pass, the six scores with a one-line reason each.
+5. **Check and rank:** `python scripts/check.py <project>/candidates.json`. Fix every error
+   (a line not verbatim, a span or cut edge mid-clause, a missing reason). It prints the ranking
+   and each candidate's estimated finished length.
+6. **Titles.** For the top `top_n` (10), write three hook title options each, following
+   podcast-clip's rule: the bold idea the clip argues, with its stakes; it may paraphrase but
+   must stay a claim the speaker makes or clearly implies. No dashes.
+7. **Write:** `python scripts/check.py <project>/candidates.json --write` ranks and renders
+   `moments.md`. It refuses to overwrite a hand-written `moments.md`.
+8. **Already clipped** (optional; YouTube search, no download, no key, ~25 s per candidate):
+   give each top candidate `search_terms` (1-3 words naming the moment as a clip channel would
+   title it: "thank you note", "Costa Rica", not "luck"), set `episode.guest` and `aired`, then
+   `python scripts/already_clipped.py <project>/candidates.json --top 5` and re-run `--write`.
+   Read the hits it stores: a title match can be a whole-episode summary or another moment. The
+   count is shown, never scored. If the network refuses, skip the step and say so.
+9. **Show the reviewer** the ranked table (rank, score, value type, length, hook line, payoff
+   line, why a stranger cares, already clipped) and the rejected list with reasons. The reviewer picks a title per
+   moment; never choose it for them. Record each pick as `pick` (1-3), re-run `--write`. A clip
+   is not planned until its title is picked.
+
+Then podcast-clip plans each picked moment: `range`, `cuts` and `hook` come from the candidate
+(convert episode seconds to segment seconds with the fitted offset). A candidate with far-apart
+spans needs each join hidden under a cutaway or B-roll insert.
+
+## Rules
+
+- The value has to be in the body. If only the title turns a story into a lesson, the
+  candidate scores low (rubric, "The title test").
+- Every quoted line is verbatim. The checker string-matches it against the kept words.
+- Cuts remove whole clauses. Never join words into a sentence the speaker did not say.
+- Over-length is scored down, not rejected (rubric, `length`).
+- When the reviewer judges picks good or bad, add an anonymised example to the rubric's
+  "Calibrated examples" (the shape of the moment and why, never a show, guest or client name).
