@@ -38,7 +38,7 @@ folder. The judging is yours, by the rubric; `scripts/check.py` checks the mecha
    or needs heavy cuts: condense it (rubric, "Long is not a penalty").
 4. **Fill each candidate:** spans and cuts (episode seconds), value types, who relates, the hook
    line and payoff line copied **verbatim** from the transcript (the hook inside the spans: it
-   becomes the cold open, and must last 3-5 s spoken; not the body's first line, which would then play twice in a row; the checker warns), the meaning check, the four gates with reasons, and, for those that
+   becomes the cold open; see "The cold open" below; not the body's first line, which would then play twice in a row; the checker warns), the meaning check, the four gates with reasons, and, for those that
    pass, the six scores with a one-line reason each.
 5. **Check and rank:** `python scripts/check.py <project>/candidates.json`. Fix every error
    (a line not verbatim, a span or cut edge mid-clause, a missing reason). It prints the ranking
@@ -62,6 +62,23 @@ folder. The judging is yours, by the rubric; `scripts/check.py` checks the mecha
 Then podcast-clip plans each picked moment: `range`, `cuts` and `hook` come from the candidate
 (convert episode seconds to segment seconds with the fitted offset). A candidate with far-apart
 spans needs each join hidden under a cutaway or B-roll insert.
+
+## The cold open
+
+The cold open is the first thing a stranger hears, with no context. It must be a **whole idea
+with intrigue**: a claim, a confession, or a question and its answer (the host's question and the
+guest's two-word reply and laugh is a fine cold open) that makes the viewer want the next
+sentence. Test it alone: could someone who never saw the episode repeat the idea, and do they
+want to know more?
+
+- It ends where the thought ends. Never trim a line to fit a length: a cold open that stops on
+  "and I was eight," (the next word was "nine") or before the speaker's "yeah, but still..."
+  plays half an idea. The checker refuses one that ends mid-sentence or starts mid-clause.
+- 3-5 s is the target; up to 8 s when the idea needs every word (the checker warns above 5 s,
+  refuses outside 3-8 s). If no whole idea fits, pick another line, not a shorter fragment.
+- It must make sense to a general audience: a line that leans on the speaker's world ("in
+  racing, if I could win...") without its point loses a stranger; the version that states the
+  point ("first was everything, in order to be accepted") keeps them.
 
 ## Rules
 

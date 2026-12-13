@@ -1191,3 +1191,29 @@ the episode itself.
   whisper gave the word zero length, while the render has it audible and whisper on the render
   hears it.
 - The branch is not merged; it waits for the reviewer's word on these clips.
+
+## 2026-12-13 — Round 2 on the five clips: cold opens rebuilt as whole ideas (clip-selection, podcast-clip)
+
+The reviewer rejected all five cold opens (the moments themselves stayed): two stopped
+mid-thought, two sounded rushed with their last word cut off, and one could not be understood
+by someone who had not seen the episode. The rule: a cold open is a whole idea with intrigue that
+a stranger follows, taken from the clip.
+
+- Cause 1, selection: hooks had been picked to fit a hard 3-5 s window, so whole ideas were
+  trimmed. Now `check.py` refuses a cold open that ends mid-sentence or starts mid-clause, the
+  length window is 3-8 s (target 5 s, warned above), and clip-selection has a "The cold open"
+  section with the stranger test. The new check flagged 15 of the episode's 27 candidates. It
+  cannot catch every case, because the platform captions put a full stop where the speaker
+  went on ("...titles." / "And I'm like, yeah, but still..."), so the test is also done by
+  reading the next sentence.
+- Cause 2, build: the flash join's whoosh rises 0.22 s before the white, which starts about
+  0.17 s before the cut, so with v2's 0.08 s tail it played over the hook's last word, and the
+  word's decay was faded under it. New style `podcast@3` (extends v2): `hook.join_tail_s` 0.55,
+  `hook.length_s` [3, 8]. `build_clip.py` warns when the tail is shorter than the whoosh's rise.
+  Verified on all five renders: the last word falls below -60 dB 0.1-0.15 s before the whoosh starts.
+- Captions: on one hook, the platform captions stamped the first three words 1.2 s early, so the
+  hook's captions opened mid-sentence. Fixed with a project copy of the word list, retimed to
+  the audio envelope (`caption_words`).
+- v2 renders: -14.6/-14.7 LUFS, -1.5 dBTP. video-qa passed on four clips. The fifth again shows
+  the known false positive for a zero-length "And" (heard on the render). The v1 cuts stay on the
+  canvas for comparison.

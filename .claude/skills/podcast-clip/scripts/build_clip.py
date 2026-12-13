@@ -1262,6 +1262,14 @@ def check_plan(plan):
         lo, hi = hk["length_s"]
         if not lo <= n <= hi:
             print(f"warning: hook is {n:.2f} s; the style expects {lo}-{hi} s")
+        if hk["join"] == "flash":  # the whoosh rises before the white, which starts before the cut
+            import flash as flashlib
+            rise = flashlib.LEAD_S + float(flashlib.cut_index(ST, FPS) / FPS)
+            air = hk["join_tail_s"] - rise  # silence between the hook's last word and the whoosh
+            if air < 0.1:
+                print(f"WARNING: the flash's sound starts {rise:.2f} s before the cut but the hook's tail is "
+                      f"{hk['join_tail_s']:.2f} s: it plays over the end of the hook's last word and the "
+                      f"cold open sounds cut off. Use a style whose hook.join_tail_s is at least {rise + 0.15:.2f}")
     if len(plan.get("banner", [])) > hk["title"]["max_lines"]:
         print(f"warning: title has {len(plan['banner'])} lines; the style allows {hk['title']['max_lines']}")
 

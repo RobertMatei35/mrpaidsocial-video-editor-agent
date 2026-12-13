@@ -111,7 +111,7 @@ fractions of the 16:9 source.
 | `seg` | file in `source/` |
 | `slug`, `version` | output name `renders/<slug>-<version>.mp4`; a new version is a new file |
 | `range` `[a, b]` | the body: `a` = first word, `b` = end of the last word |
-| `hook` `[h0, h1]` | optional cold open: the spoken bold claim (3–5 s), played first, then the body from `a` |
+| `hook` `[h0, h1]` | optional cold open: a whole idea with intrigue (target 3–5 s, up to 8 s; clip-selection, "The cold open"), played first, then the body from `a`. `h1` is after the last word's full decay, never on its whisper end |
 | `hook_shots`, `hook_cuts` | shots / cuts for the hook when they differ from the body's |
 | `cuts` `[[a, b], …]` | removals inside the body (a host aside, a false start) |
 | `hold`, `hold_until` | silent beat after the last word (default 1.2 s); footage runs to `hold_until` (next camera cut − 0.1 s), then the last frame holds |
@@ -439,7 +439,9 @@ The rule then changes in that version only; older versions keep reproducing thei
   cuts, in-shot moves eased. Pause removal only shortens real pauses (> 0.6 s → 0.3 s); 24
   jump cuts in a clip read as "rough reframes", 4–8 did not.
 - Picture to the bottom with a soft dark caption bed, no blank band.
-- Cold open: the speaker SAYING the claim the title states. The join is a style choice: `dip`
+- Cold open: the speaker SAYING the claim the title states, as a whole idea a stranger follows
+  with intrigue (reviewer rule 2026-12-13; clip-selection, "The cold open"); its last word ends
+  before the join starts. The join is a style choice: `dip`
   (into the dark over a 0.3 s silent tail, rising out over a 0.3 s lead), `cut` (a hard cut;
   the tail and lead only protect the words' edges) or `flash` (below).
 - **The flash join** (`hook.join: "flash"`, `hook.flash`; `scripts/flash.py`). A hard cut under a
@@ -474,6 +476,17 @@ The rule then changes in that version only; older versions keep reproducing thei
 
 ## Traps (each one cost a review round)
 
+- **A cold open trimmed to a length plays half an idea, and a flash over its last word sounds
+  cut off.** Five cold opens chosen to fit 3-5 s stopped mid-thought ("...and I was eight,"
+  before "nine"; "...that no one ever gets to" before "see"), and a sixth stated a line only the
+  episode's context explained. The reviewer's rule: the cold open is a whole idea a stranger
+  understands, with intrigue (clip-selection, "The cold open"); 3-5 s is a target, never a reason
+  to cut a thought. Separately, the flash join's whoosh rises 0.22 s before the white, which
+  starts ~0.17 s before the cut: with a 0.08 s tail it played over the hook's last word and the
+  word's decay was faded out under it ("rushed"). Put `h1` after the last word's full decay on the
+  envelope (not whisper's end), and keep `join_tail_s` long enough that the whoosh starts after
+  it (`podcast@3`: 0.55 s; the build warns when it does not). Listen to the hook alone on the
+  render: the last word must finish before the whoosh starts.
 - **Whisper stretches a word's end to the next word's onset in running speech.** A cold open
   ended at whisper's end of "see" (25.24) took in the onset of the next "And", and its caption
   page showed "And". Put the hook's end (and the range's end) at the dip in `envelope.py` after

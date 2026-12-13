@@ -52,7 +52,7 @@ spans from far apart is fine when the second span answers the first in the speak
 |---|---|---|---|
 | `value` | one sharp useful / impressive / contrarian point, said in the clip, with its reason or number | a real point, but soft or generic ("relationships matter") | anecdote only; the point lives in the title |
 | `relatability` | a situation most viewers are in or fear (a boss, debt, a breakup, a parent ageing) | a niche but recognisable group (founders, students) | the guest's own life only |
-| `hook` | the cold-open line names the topic and makes a bold claim in the first 2 s, under `hook_max_words` words (the line itself must last `hook_len_s`, 3-5 s: the checker refuses others) | clear topic, flat claim, or slightly long | needs context, a pronoun with no referent, or a slow build |
+| `hook` | the cold open is a whole idea a stranger understands alone, with intrigue: a bold claim, a confession or a question and its answer that makes them want the next sentence; it ends where the thought ends (`hook_target_s` 5 s, up to `hook_len_s` 8 s when the idea needs it) | clear and complete, but flat; or longer than it needs | stops mid-thought, needs context, a pronoun with no referent, or a slow build |
 | `standalone` | zero context needed; the speaker sets the scene in the first sentence | one small gap a viewer can infer | leans on earlier talk |
 | `payoff` | the last line lands the point (a number, a verdict, a reversal) and the clip ends on it | a payoff, then a few seconds of wind-down that can't be cut | weak or trailing ending |
 | `condense` | cuts fall at sentence or clause ends and leave a natural flow at the target length | some cuts are tight but clean | only reaches length through choppy or meaning-risky cuts |
@@ -72,8 +72,9 @@ every example after the first. Cuts land between whole clauses.
   "weights": {"value": 25, "relatability": 20, "hook": 20, "standalone": 15, "payoff": 10, "condense": 10},
   "scale_max": 5,
   "length": {"min_s": 10, "target_max_s": 60, "step_s": 5, "penalty_per_step": 2},
-  "hook_max_words": 12,
-  "hook_len_s": [3, 5],
+  "hook_max_words": 30,
+  "hook_len_s": [3, 8],
+  "hook_target_s": 5,
   "min_candidates": 20,
   "top_n": 10
 }
@@ -102,4 +103,15 @@ It does not change the score. The count is a lower bound; read the stored hits b
 
 ## Calibrated examples
 
-Anonymised verdicts from the reviewer, added as picks are judged. None yet.
+Anonymised verdicts from the reviewer, added as picks are judged.
+
+- **Cold opens (2026-12-13, first new-episode run): all five rejected, the moments kept.** Each
+  had been trimmed to fit 3-5 s. A guest saying he still doubts himself stopped before "...yeah,
+  but still, there's days where I question"; a childhood story stopped on "and I was eight,";
+  a line about the self no one sees stopped before its last word; and "in racing, if I could
+  win, I could see a smile on my dad's face" meant nothing to a stranger without the point that
+  follows it. Accepted instead: the whole sentence through its end (7 s), the host's question
+  "what's the worst advice you ever received?" with the guest's "Give up." and laugh (4 s, the
+  reviewer's own pick), and the line that states the point ("first was everything, in order to
+  be accepted, in order to fit in"). Lesson: a cold open is scored as an idea a stranger hears
+  alone; its length bends to the idea, never the reverse.

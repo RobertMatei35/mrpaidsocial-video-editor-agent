@@ -15,7 +15,9 @@ What it checks (it never judges value; the scores come from the rubric, by hand)
     (a flagged edge can be waived with boundary_waivers when the captions missed punctuation)
   - gates and scores filled, with reasons; value_types from the three allowed
   - no kept word falls in a `skipped` part of the episode (intro teaser, ad read, subscribe ask)
-  - the cold open (the hook line in the source, pauses included) lasts hook_len_s (3-5 s)
+  - the cold open (the hook line in the source, pauses included) is a whole idea: it starts after
+    a clause end and ends on a sentence end (or a turn / long pause); it lasts hook_len_s
+    (3-8 s) and runs past hook_target_s (5 s) only with a warning
   - the finished length: body after pause removal + cold open + join padding + end hold
 Weights, the length rule and the counts come from references/rubric.md (the ```json block)."""
 import json, math, re, sys
@@ -120,14 +122,18 @@ def fmt(t):
     return f"{int(t // 3600)}:{int(t // 60 % 60):02d}:{t % 60:04.1f}"
 
 
+def closes(words, i, pat):
+    """Word i closes a sentence/clause, or a turn or a long silence follows it."""
+    if i < 0 or i >= len(words) - 1:
+        return True
+    return bool(pat.search(words[i]["w"])) or words[i + 1]["w"].startswith(">>") \
+        or words[i + 1]["t"] - words[i]["t"] >= 1.5
+
+
 def boundaries(c, words):
     """(time, problem) for every span or cut edge that is not at a sentence / clause end."""
-    out, n = [], len(words)
-    def ends(i, pat):  # word i closes a sentence/clause, or a turn or a long silence follows it
-        if i < 0 or i >= n - 1:
-            return True
-        return bool(pat.search(words[i]["w"])) or words[i + 1]["w"].startswith(">>") \
-            or words[i + 1]["t"] - words[i]["t"] >= 1.5
+    out = []
+    def ends(i, pat): return closes(words, i, pat)
     for a, b in c["spans"]:
         idx = [i for i, w in enumerate(words) if a - EDGE_TOL <= w["t"] <= b]
         if not idx:
@@ -182,7 +188,20 @@ def check(c, words, r, pc, skipped=()):
         hl = words[hook[-1]]["t"] - words[hook[0]]["t"] + est_dur(words[hook[-1]]["w"])
         if not lo <= hl <= hi:
             E.append(f"cold open \"{c['hook_line']}\" lasts ~{hl:.1f} s; it must be {lo}-{hi} s "
-                     f"(pick a longer or shorter line, verbatim)")
+                     f"(pick another whole idea, verbatim; never trim one to fit)")
+        elif hl > r.get("hook_target_s", hi):
+            W.append(f"cold open lasts ~{hl:.1f} s (target {r['hook_target_s']} s): keep it only if the "
+                     f"idea needs every word")
+        # a cold open is a whole idea: a stranger hears it alone, so it may not stop mid-thought
+        a0, a1 = hook[0], hook[-1]
+        waived = [w["t"] for w in c.get("boundary_waivers", []) if w.get("reason")]
+        def ok(i, pat): return closes(words, i, pat) or any(abs(t - words[max(i, 0)]["t"]) <= 1.0 for t in waived)
+        if not ok(a1, SENT_END):
+            E.append(f"cold open ends mid-sentence (\"{words[a1]['w']} | {words[a1 + 1]['w']}\"): a stranger "
+                     f"hears half an idea; extend it to the sentence end or pick another line")
+        if not ok(a0 - 1, CLAUSE_END):
+            E.append(f"cold open starts mid-clause (\"{words[a0 - 1]['w']} | {words[a0]['w']}\"): start it "
+                     f"where the thought starts")
         if hook[0] == runs[0][0]:
             W.append("the cold open is the body's first line: it plays twice in a row; pick a later line")
     for s in skipped:
