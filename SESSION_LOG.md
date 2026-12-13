@@ -1217,3 +1217,20 @@ a stranger follows, taken from the clip.
 - v2 renders: -14.6/-14.7 LUFS, -1.5 dBTP. video-qa passed on four clips. The fifth again shows
   the known false positive for a zero-length "And" (heard on the render). The v1 cuts stay on the
   canvas for comparison.
+
+## 2026-12-13 — Round 3: one cold open lost its first words (podcast-clip)
+
+The reviewer signed off four of the five clips. On the fifth, the cold open was audible only
+from "advice"; "What's the worst" was missing. The hook start had been placed in the pause
+inside the question ("What's the worst ... advice"), taken for the gap before it. Then the
+platform's caption times, which were correct, were "retimed" to match. The captions and the
+post-kit transcript both read caption words, so they agreed with the mistake. Rebuilt as v3
+from the silence before "What's", with the original captions; the render now transcribes as
+"What's the worst advice you ever heard or received? Give up." (0 critical, high or medium QA
+findings; -14.6 LUFS).
+
+- New check (`build_clip.py`, `check_hook_heard`): whisper on the render's cold open must start
+  with the hook captions' first words and the picked candidate's hook line. Tested: it flags
+  both wrong builds and passes v3.
+- Reviewer on the 7 s cold open: "a bit long, but still better than it was before". Added to
+  the clip-selection rubric's calibrated example.

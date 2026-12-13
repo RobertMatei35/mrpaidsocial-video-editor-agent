@@ -114,4 +114,6 @@ Anonymised verdicts from the reviewer, added as picks are judged.
   "what's the worst advice you ever received?" with the guest's "Give up." and laugh (4 s, the
   reviewer's own pick), and the line that states the point ("first was everything, in order to
   be accepted, in order to fit in"). Lesson: a cold open is scored as an idea a stranger hears
-  alone; its length bends to the idea, never the reverse.
+  alone; its length bends to the idea, never the reverse. On the rebuild the 7 s one was judged
+  "a bit long, but better than before": a whole idea beats a short fragment, and a shorter whole
+  idea beats both.

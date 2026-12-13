@@ -1540,11 +1540,46 @@ def main():
     subprocess.run([sys.executable, str(REEL), str(clip / "spec.json")], check=True, cwd=str(REEL.parent))
     mix = flash_track(clip, Path(spec["output"]), flash) if flash and ST["hook"]["flash"]["sfx"] else None
     loudness_pass(Path(spec["output"]), mix)
+    if pieces[0]["kind"] == "hook":
+        cut = float(pieces[0]["frames"] / FPS)
+        line = None  # the picked moment's hook line (clip-selection), when the plan names its candidate
+        cands = ROOT / "candidates.json"
+        if plan.get("candidate") and cands.exists():
+            line = next((c.get("hook_line") for c in json.loads(cands.read_text(encoding="utf-8")).get("candidates", [])
+                         if c.get("id") == plan["candidate"]), None)
+        check_hook_heard(clip, Path(spec["output"]), [w["text"] for w in flat if w["start"] < cut], cut, line)
     graphics = [o for o in povs if takeover_kind(o["media"])]
     if inserts or graphics:
         record_sources(clip, plan, inserts, graphics)
     if inserts:
         check_inserts(clip, inserts)
+
+
+def check_hook_heard(clip, render, cap_words, dur, hook_line=None):
+    """The cold open as HEARD: whisper on the render's first seconds must start with the hook
+    captions' first words. The captions and post_kit's transcript come from the platform's word
+    times; a hook edge placed in the wrong pause passes both and still drops spoken words. Needs
+    WHISPER_CLI and WHISPER_MODEL; skipped (with a note) without them."""
+    import os
+    cli, model = os.environ.get("WHISPER_CLI"), os.environ.get("WHISPER_MODEL")
+    want = [norm(w) for w in cap_words if norm(w)][:2]
+    if not (cli and model and Path(cli).exists() and Path(model).exists()):
+        print("note: WHISPER_CLI / WHISPER_MODEL not set: listen to the cold open's first words yourself")
+        return
+    wav = clip / "_hook-heard.wav"
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-t", f"{dur + 0.5:.3f}", "-i", str(render), "-ac", "1",
+                    "-ar", "16000", str(wav)], check=True)
+    out = subprocess.run([cli, "-m", model, "-f", str(wav), "-nt", "-np"], capture_output=True, text=True).stdout
+    heard = [norm(w) for w in out.split() if norm(w)]
+    print(f"cold open heard: {' '.join(out.split())[:160]}")
+    if want and heard[:len(want)] != want:
+        print(f"WARNING: the cold open is heard starting \"{' '.join(heard[:4])}\" but its captions start "
+              f"\"{' '.join(want)}\": a hook edge sits in the wrong pause (words cut or extra words). "
+              f"Move plan.hook[0] onto the silence before the first word and rebuild")
+    line = [norm(w) for w in (hook_line or "").split() if norm(w)][:2]
+    if line and heard[:len(line)] != line:
+        print(f"WARNING: the cold open is heard starting \"{' '.join(heard[:4])}\" but the picked hook line starts "
+              f"\"{' '.join(line)}\": check plan.hook against the moment's hook_line")
 
 
 def flash_track(clip, render, flash):

@@ -494,6 +494,14 @@ The rule then changes in that version only; older versions keep reproducing thei
   The other edge: a caption word stamped more than 0.2 s before the hook's start is left off
   ("There's" 0.24 s early). Start the hook in the silent dip just before the first word, and
   read `post_kit.py inputs`: its transcript must open with the hook's first word.
+- **A hook edge in the wrong pause drops spoken words, and the caption checks cannot see it.**
+  A question had a pause in its middle ("What's the worst ... advice"); the hook was started in
+  that pause, taken for the gap before the question, and the platform's (correct) caption times
+  were then "fixed" to match. Captions and `post_kit.py inputs` agreed, and the render opened on
+  "advice". Both read caption words. The build now transcribes the render's cold open with
+  whisper and warns when what is heard does not start with the captions' or the picked hook
+  line's first words. Before moving a hook edge or retiming a caption word, transcribe the
+  excerpt from the new edge on its own; never retime platform captions from an envelope gap.
 - **A cut a few frames from a camera cut flashes the other camera.** A plan cut starting 0.09 s
   after the source cut to the host left two frames of him mid-sentence (QA: flash_frame). The
   build warns ("only 0.09 s of the shot … shows"); move the cut edge onto the camera cut.
