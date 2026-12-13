@@ -1251,3 +1251,14 @@ another line before any planning or rendering.
   podcast-clip step 5 takes `plan.hook` from the approved line; the pipeline lane says the same.
 - Tested on a scratch copy of the episode's candidates: links, lengths, alternate and approval
   render correctly; `--write` refuses a top-10 candidate without `hook_why`.
+
+## 2026-12-13 — podcast@3 folded into podcast@2 (styles)
+
+Reviewer's call: the separate v3 has no place. `podcast@2` changed in place: `hook.join_tail_s`
+0.08 -> 0.5 (the cold open's last word finishes before the flash's whoosh, which rises ~0.39 s
+before the cut). The expected cold open stays 3-5 s, a little longer only when the idea needs the
+extra words to finish (the clip-selection checker targets 5 s and refuses past 8 s). `v3.json`
+deleted; the first new-episode run's plans now name `podcast@2`. Their delivered round-2/3
+renders were made with v3's 0.55 s tail, so a rebuild today differs by 0.05 s at the flash.
+Build messages updated (the length warning says longer is for finishing an idea; the
+flash warning suggests at least 0.5 s).

@@ -487,7 +487,7 @@ The rule then changes in that version only; older versions keep reproducing thei
   starts ~0.17 s before the cut: with a 0.08 s tail it played over the hook's last word and the
   word's decay was faded out under it ("rushed"). Put `h1` after the last word's full decay on the
   envelope (not whisper's end), and keep `join_tail_s` long enough that the whoosh starts after
-  it (`podcast@3`: 0.55 s; the build warns when it does not). Listen to the hook alone on the
+  it (`podcast@2` since 2026-12-13: 0.5 s; the build warns when it does not). Listen to the hook alone on the
   render: the last word must finish before the whoosh starts.
 - **Whisper stretches a word's end to the next word's onset in running speech.** A cold open
   ended at whisper's end of "see" (25.24) took in the onset of the next "And", and its caption
