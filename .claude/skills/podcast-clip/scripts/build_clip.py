@@ -1272,6 +1272,26 @@ def seg_joins(plan):
     return json.loads(side.read_text(encoding="utf-8"))["joins"] if side.exists() else []
 
 
+def check_slivers(plan, min_s=0.25):
+    """A plan cut (or the range / hook edge) a few frames from a camera cut leaves a flash of the
+    other camera: warn when a shot shows for less than min_s between such edges."""
+    runs = []
+    if plan.get("hook"):
+        runs.append(tuple(plan["hook"]))
+    a, b = plan["range"]
+    for c0, c1 in sorted(plan.get("cuts", [])):
+        if c0 > a: runs.append((a, c0))
+        a = max(a, c1)
+    runs.append((a, b))
+    shots = plan.get("hook_shots", []) + plan["shots"]
+    for r0, r1 in runs:
+        for sh in shots:
+            v0, v1 = max(r0, sh["start"]), min(r1, sh["end"])
+            if 0 < v1 - v0 < min_s and not (sh["start"] <= r0 and sh["end"] >= r1):
+                print(f"WARNING: only {v1 - v0:.2f} s of the shot {sh['start']}-{sh['end']} shows between "
+                      f"{r0:.2f} and {r1:.2f}: a flash of another camera; move the cut edge onto the camera cut")
+
+
 def check_joins(plan, inserts):
     """A segment made by join_segs.py carries its joins (<seg>.join.json). Every join inside the body
     must sit under an insert (a cutaway or B-roll): the speaker visibly jumps between two moments of the
@@ -1389,6 +1409,7 @@ def main():
         return
     said = spoken(plan, words)
     inserts = plan_inserts(clip, plan, said, pieces)
+    check_slivers(plan)
     check_joins(plan, inserts)
     check_listeners(clip, plan)
     punches = punch_plan(clip, plan, words)
@@ -1419,7 +1440,8 @@ def main():
     sil = silences(clip / "audio16.wav")
     caps, flat, manual = [], [], []
     for p in pieces:
-        sub = dict(plan, range=[p["a"], p["speech_end"]], cuts=p["cuts"])
+        sub = dict(plan, range=[p["a"], p["speech_end"]], cuts=p["cuts"],  # a drop may name its piece
+                   drop=[d for d in plan.get("drop", []) if d.get("piece", p["kind"]) == p["kind"]])
         shots = plan.get("hook_shots", plan["shots"]) if p["kind"] == "hook" else plan["shots"]
         pc, used = captions(sub, [dict(w) for w in words], layout_for(shots), sil,
                             shift=p["offset"] + p["a"] - p["p0"])
@@ -1469,7 +1491,9 @@ def main():
         import flash as flashlib
         mov, nfr, ci = flashlib.render(ST, OUT_W, OUT_H, FPS, clip)
         cut = pieces[0]["frames"] / FPS  # the body's first frame, vertical seconds
-        flash = {"media": str(mov.resolve()), "start": round(cut - ci / FPS, 4), "duration": round(nfr / FPS, 4),
+        # float(): at a fractional rate (24000/1001) FPS is a Fraction, and the spec is JSON
+        flash = {"media": str(mov.resolve()), "start": round(float(cut - ci / FPS), 4),
+                 "duration": round(float(nfr / FPS), 4),
                  "fade": 0, "x": 0, "y": 0, "layer": "top", "flash": True}
         overlays.append(flash)
     renders = ROOT / "renders"; renders.mkdir(exist_ok=True)

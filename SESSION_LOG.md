@@ -1156,3 +1156,38 @@ segments (scratch copies of a past episode; no project or delivered video touche
   -14.7 LUFS / -1.5 dBTP; local video-qa 0 critical/high/medium.
 - Lesson: a probe that seeks without the file's own timestamps can report a one-frame error that
   is not there. Compare frames by their pts (`-copyts`, select by time), not by `-ss` alone.
+
+## 2026-12-13 — clip-selection run on a new episode; five clips delivered (podcast-clip fixes)
+
+First whole-episode run of `clip-selection` (a 4K, 23.976 fps interview episode with a
+celebrity guest), then five clips built with `podcast@2`, end to end to the local review canvas
+and the post kit. No paid generation: the extras were punch-ins and one listener cutaway from
+the episode itself.
+
+- Selection: 27 candidates; 19 failed the checker at first (cold opens outside 3-5 s,
+  mid-sentence edges) and were fixed by moving them to other verbatim lines; 3 were rejected by
+  the gates. The top 5 picks included two condensed spans, one joined pair of far-apart spans and
+  one moment already posted by two clip channels (shown, not scored).
+- New check (`check.py`): a cold open that is the body's first line plays twice in a row; the
+  checker now warns.
+- Fix (`join_segs.py`, podcast-clip Step 3): a section download can start its sound 2.3 s after
+  its picture, and a plain wav extraction drops that lead-in, shifting every word time. Extraction
+  now pads with `aresample=async=1:first_pts=0` (byte-identical when the sound starts at 0).
+  Another download came back with its sound ending 72 s early; the skill now says to compare the
+  last audio and video packet times.
+- Fix (`build_clip.py`): the flash join crashed at fractional fps (a `Fraction` in the JSON).
+- New warning (`build_clip.py`, `check_slivers`): a cut a few frames off a camera cut showed two
+  frames of the other camera (video-qa flagged one; the check found two more). Drops can now name
+  their piece (`piece: hook`).
+- Fix (`yt_words.py`): platform captions carry sound tags (`[laughter]`) that became caption words
+  and punch-in targets; they are now dropped.
+- Lessons in podcast-clip Traps: whisper stretches a word's end to the next onset, so hook and
+  range ends go on the envelope dip; a hook that starts more than 0.2 s before its first caption
+  word loses that word; the episode's burned-in teaser graphics (a subscribe animation) and end
+  screen need a `tile_src` scan before the plan; the hook title sat on the face at the default
+  height on these framings (`banner_cy` lower).
+- QA: all five at -14.6/-14.7 LUFS, peaks -1.1 to -1.5 dBTP; video-qa local layers pass with
+  warnings on four. One clip reports a HIGH orphaned "And" that is a false positive: the source
+  whisper gave the word zero length, while the render has it audible and whisper on the render
+  hears it.
+- The branch is not merged; it waits for the reviewer's word on these clips.

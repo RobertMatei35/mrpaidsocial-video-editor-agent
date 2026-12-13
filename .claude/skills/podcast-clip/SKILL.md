@@ -65,8 +65,13 @@ static weights need matplotlib and fontTools (SETUP.md § 7b). No paid API. Ever
    per clip (step 4).
 3. **Words.** `yt-dlp --skip-download --write-auto-subs --sub-langs en-orig --sub-format json3 <url>`,
    then `python scripts/yt_words.py <episode>.en-orig.json3 source/auto-words.json`. Per clip:
-   `ffmpeg -i source/segNN.mkv -vn -ac 1 -ar 16000 clipNN/audio16.wav` and
-   `"$WHISPER_CLI" -m "$WHISPER_MODEL" -f clipNN/audio16.wav -ml 1 -sow -ojf -of clipNN/words`.
+   `ffmpeg -i source/segNN.mkv -vn -af aresample=async=1:first_pts=0 -ac 1 -ar 16000 clipNN/audio16.wav`
+   and `"$WHISPER_CLI" -m "$WHISPER_MODEL" -f clipNN/audio16.wav -ml 1 -sow -ojf -of clipNN/words`.
+   The `aresample` pad keeps the wav on the segment file's clock: a section download can start
+   its audio seconds after its picture (2.3 s seen), and a plain extraction drops that lead-in, so
+   every word time and the fitted offset would be off by it. After a download, also compare the
+   last audio and video packet times (`ffprobe -select_streams a|v -show_entries packet=pts_time`):
+   one download came back with its sound ending 72 s before its picture; download it again.
 4. **Read the segment.** `analyze_seg.py <project> clipNN segNN.mkv [t0 t1]` prints the camera
    cuts and burned-in lower-third box intervals and writes `shots-grid.png` (gridded frame per
    shot, for choosing crops). `print_words.py <project> clipNN t0 t1` lists the words on the
@@ -116,7 +121,7 @@ fractions of the 16:9 source.
 | `banner_cy`, `banner_end` | title centre y; `banner_end` = output seconds when there is no hook |
 | `safe_width` | max text width in px (≈760 keeps text off the right-hand button column) |
 | `emphasis` `[word, …]` | words drawn bigger, in the accent, for their whole caption page |
-| `corrections` `{heard: right}` | caption fixes (may be two words); `drop` `[{text, near}]` removes a misheard word; `keep_together` `["phrase"]` keeps a phrase on one page |
+| `corrections` `{heard: right}` | caption fixes (may be two words); `drop` `[{text, near, piece?}]` removes a misheard word (`piece: "hook"` only from the cold open's captions, e.g. the next sentence's first word caught by the 0.15 s onset tolerance); `keep_together` `["phrase"]` keeps a phrase on one page |
 | `min_pause` | pauses longer than this shrink to 0.3 s (default 0.6) |
 | `people`, `tags` | `people.<key> = {name, role: [lines], org: [lines]}`; `tags = [{who, at, dur, cy, piece}]`, default: the guest as the body starts |
 | `shades` `[{from, to, y0}]` | an extra dark fade over a burned-in source graphic (prefer showing it, see below) |
@@ -468,6 +473,25 @@ The rule then changes in that version only; older versions keep reproducing thei
   `audio.loudness_lufs` (a two-pass loudnorm on the final file, video copied) are style switches.
 
 ## Traps (each one cost a review round)
+
+- **Whisper stretches a word's end to the next word's onset in running speech.** A cold open
+  ended at whisper's end of "see" (25.24) took in the onset of the next "And", and its caption
+  page showed "And". Put the hook's end (and the range's end) at the dip in `envelope.py` after
+  the last word, and check that the hook's last caption page ends on the hook's last word.
+  The other edge: a caption word stamped more than 0.2 s before the hook's start is left off
+  ("There's" 0.24 s early). Start the hook in the silent dip just before the first word, and
+  read `post_kit.py inputs`: its transcript must open with the hook's first word.
+- **A cut a few frames from a camera cut flashes the other camera.** A plan cut starting 0.09 s
+  after the source cut to the host left two frames of him mid-sentence (QA: flash_frame). The
+  build warns ("only 0.09 s of the shot … shows"); move the cut edge onto the camera cut.
+- **The episode's own graphics live in its teaser and its end.** A show's cold-open teaser
+  carried a burned-in subscribe animation (86-94 % of the height, 7 s), and its end screen fades
+  in 0.1 s after the last word. Scan `tile_src.py` before planning (step 4); keep such a graphic
+  out of frame with a shorter crop (`crop: [cx, 0, 0.85]` on the shots it spans), and end the
+  footage (`hold_until`) before an end screen.
+- **Platform captions carry sound tags.** `[laughter]` became a caption page and a punch-in
+  target. `yt_words.py` now drops bracketed tags; a word list made before that needs plan `drop`
+  entries.
 
 - **A loudness target is a ceiling on the delivered file, not on the filter.** loudnorm aimed at
   TP -1.0 gave -0.9 dBTP after the AAC encode (the encoder overshoots a few tenths). The pass now

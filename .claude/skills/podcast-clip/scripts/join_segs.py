@@ -33,8 +33,8 @@ def fit(seg, words, tmp):
     """Episode - segment offset from whisper on the segment's first 60 s (build_clip's fitter)."""
     wav, d = tmp / f"{seg.stem}.wav", tmp / seg.stem
     d.mkdir(exist_ok=True)
-    subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-i", str(seg), "-t", "60", "-vn", "-ac", "1",
-                    "-ar", "16000", str(wav)], check=True)
+    subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-i", str(seg), "-t", "60", "-vn",
+                    "-af", "aresample=async=1:first_pts=0", "-ac", "1", "-ar", "16000", str(wav)], check=True)
     cli, model = os.environ.get("WHISPER_CLI"), os.environ.get("WHISPER_MODEL")
     if not cli or not model:
         raise SystemExit("WHISPER_CLI / WHISPER_MODEL are not set: pass --offset <seg>=<s> instead")

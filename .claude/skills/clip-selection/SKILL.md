@@ -38,7 +38,7 @@ folder. The judging is yours, by the rubric; `scripts/check.py` checks the mecha
    or needs heavy cuts: condense it (rubric, "Long is not a penalty").
 4. **Fill each candidate:** spans and cuts (episode seconds), value types, who relates, the hook
    line and payoff line copied **verbatim** from the transcript (the hook inside the spans: it
-   becomes the cold open, and must last 3-5 s spoken), the meaning check, the four gates with reasons, and, for those that
+   becomes the cold open, and must last 3-5 s spoken; not the body's first line, which would then play twice in a row; the checker warns), the meaning check, the four gates with reasons, and, for those that
    pass, the six scores with a one-line reason each.
 5. **Check and rank:** `python scripts/check.py <project>/candidates.json`. Fix every error
    (a line not verbatim, a span or cut edge mid-clause, a missing reason). It prints the ranking
@@ -64,6 +64,11 @@ Then podcast-clip plans each picked moment: `range`, `cuts` and `hook` come from
 spans needs each join hidden under a cutaway or B-roll insert.
 
 ## Rules
+
+- The checker measures the cold open on the platform captions, which can run up to ~0.5 s off
+  the audio. podcast-clip measures the plan's `hook` on the segment's own audio; that number decides.
+  A line that only starts cleanly a word earlier (a restart such as "Their parents were saying...
+  Their parents, a grown man...") can open the plan's hook at the clean start.
 
 - The value has to be in the body. If only the title turns a story into a lesson, the
   candidate scores low (rubric, "The title test").

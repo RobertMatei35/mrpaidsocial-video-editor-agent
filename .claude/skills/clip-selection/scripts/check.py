@@ -183,6 +183,8 @@ def check(c, words, r, pc, skipped=()):
         if not lo <= hl <= hi:
             E.append(f"cold open \"{c['hook_line']}\" lasts ~{hl:.1f} s; it must be {lo}-{hi} s "
                      f"(pick a longer or shorter line, verbatim)")
+        if hook[0] == runs[0][0]:
+            W.append("the cold open is the body's first line: it plays twice in a row; pick a later line")
     for s in skipped:
         s0, s1 = s["span"]
         inside = [words[i] for run in runs for i in run if s0 <= words[i]["t"] < s1]

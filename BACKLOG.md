@@ -75,7 +75,7 @@ Status values: `todo` · `in_progress` · `blocked` · `done`
   HIGH dead-air finding at the end (1.27 s) is gone.
 
 ## T3 — Moment-scoring skill
-- priority: 3 · effort: medium · status: built and tested; awaiting the first real episode · blocked_by: —
+- priority: 3 · effort: medium · status: run on a new episode (2026-12-13), five clips on the review canvas; merge waits on the reviewer · blocked_by: —
 - why: picks underperformed. Personal anecdotes with no stake for a stranger; value carried only by the
   title; strong long stories rejected instead of condensed, kept ones left over length (83-91 s against
   60 s); no ranking; "why it works" described instead of tested; no check of other channels (4+ posted
@@ -93,9 +93,9 @@ Status values: `todo` · `in_progress` · `blocked` · `done`
   `podcast-clip/scripts/build_clip.py` (`check_joins`), `podcast-clip/SKILL.md`,
   `video-edit-pipeline/SKILL.md`, `ARCHITECTURE.md`.
 - acceptance:
-  - [ ] run on a new episode produces ≥ 20 candidates and a ranked top 10 with all fields filled
+  - [x] run on a new episode produces ≥ 20 candidates and a ranked top 10 with all fields filled (27 candidates, 2026-12-13)
   - [x] every `hook_line` / `payoff_line` is verbatim from the transcript (`check.py` string match)
-  - [ ] `already_clipped` filled for the top 5 of that episode
+  - [x] `already_clipped` filled for the top 5 of that episode
   - [x] a clip built from spans in two separate segments, the join covered (tested 2026-12-13 on scratch copies)
   - [x] existing plans build byte-identical after the `build_clip.py` change
 - evidence (2026-12-12, scratch copies only): `check.py` caught a non-verbatim hook and payoff, a
