@@ -78,7 +78,9 @@ static weights need matplotlib and fontTools (SETUP.md § 7b). No paid API. Ever
    segment timeline with the silences; `envelope.py` gives a 20 ms loudness envelope for
    placing a cut inside a gap. `tile_src.py` makes a 1 fps contact sheet of the clip's source
    spans: scan it for burned-in graphics before designing any frame.
-5. **Write `plan.json`** (schema below), with the hook title the user picked in step 1 as
+5. **Write `plan.json`** (schema below). `plan.hook` is the cold open the reviewer approved
+   (`hook_ok` in clip-selection; its `hook_line`), its edges placed on the segment's audio. Use the
+   hook title the user picked in step 1 as
    `banner` (word for word, split into short lines), then `track_faces.py <project> clipNN`. With a style
    that has enhancements on, run `plan_enhancements.py`, curate its table, get the user's yes, and
    copy the approved items into the plan (see "Planning the enhancements").

@@ -38,7 +38,7 @@ folder. The judging is yours, by the rubric; `scripts/check.py` checks the mecha
    or needs heavy cuts: condense it (rubric, "Long is not a penalty").
 4. **Fill each candidate:** spans and cuts (episode seconds), value types, who relates, the hook
    line and payoff line copied **verbatim** from the transcript (the hook inside the spans: it
-   becomes the cold open; see "The cold open" below; not the body's first line, which would then play twice in a row; the checker warns), the meaning check, the four gates with reasons, and, for those that
+   becomes the cold open; see "The cold open" below; not the body's first line, which would then play twice in a row; the checker warns), an alternate cold open from the same clip (`hook_alt`), one line on why the cold open hooks (`hook_why`), the meaning check, the four gates with reasons, and, for those that
    pass, the six scores with a one-line reason each.
 5. **Check and rank:** `python scripts/check.py <project>/candidates.json`. Fix every error
    (a line not verbatim, a span or cut edge mid-clause, a missing reason). It prints the ranking
@@ -54,10 +54,17 @@ folder. The judging is yours, by the rubric; `scripts/check.py` checks the mecha
    `python scripts/already_clipped.py <project>/candidates.json --top 5` and re-run `--write`.
    Read the hits it stores: a title match can be a whole-episode summary or another moment. The
    count is shown, never scored. If the network refuses, skip the step and say so.
-9. **Show the reviewer** the ranked table (rank, score, value type, length, hook line, payoff
-   line, why a stranger cares, already clipped) and the rejected list with reasons. The reviewer picks a title per
-   moment; never choose it for them. Record each pick as `pick` (1-3), re-run `--write`. A clip
-   is not planned until its title is picked.
+9. **Show the reviewer** the ranked table (rank, score, value type, length, cold open, payoff
+   line, why a stranger cares, already clipped) and the rejected list with reasons. For every
+   moment, show its **proposed cold open**: the exact quote, a link that plays it in the episode
+   (`moments.md` builds it: the episode URL at 1 s before the line), its length and why it hooks,
+   plus the alternate. The reviewer picks a title per moment and **approves the cold open, takes
+   the alternate, or names another line from the clip**; never choose either for them. Record
+   the title as `pick` (1-3); for the cold open, put the chosen line in `hook_line` (verbatim,
+   re-checked) and set `hook_ok: true`; re-run `--write`. **A clip is not planned or rendered
+   until its title is picked and its cold open approved** (reviewer rule 2026-12-13). This holds
+   on a run asked to go end to end without stopping: ask for these two answers together, once,
+   unless the reviewer explicitly waives them.
 
 Then podcast-clip plans each picked moment: `range`, `cuts` and `hook` come from the candidate
 (convert episode seconds to segment seconds with the fitted offset). A candidate with far-apart

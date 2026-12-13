@@ -18,7 +18,11 @@ What it checks (it never judges value; the scores come from the rubric, by hand)
   - the cold open (the hook line in the source, pauses included) is a whole idea: it starts after
     a clause end and ends on a sentence end (or a turn / long pause); it lasts hook_len_s
     (3-8 s) and runs past hook_target_s (5 s) only with a warning
+  - the alternate cold open (hook_alt), when given, passes the same checks; the top_n need a
+    hook_why; hook_ok (the reviewer approved the cold open) is true or absent
   - the finished length: body after pause removal + cold open + join padding + end hold
+moments.md shows each cold open with a link that plays it in the episode (1 s early), its length,
+the alternate, and whether the reviewer approved it.
 Weights, the length rule and the counts come from references/rubric.md (the ```json block)."""
 import json, math, re, sys
 from datetime import date
@@ -155,6 +159,33 @@ def boundaries(c, words):
     return [(t, p) for t, p in out if not any(abs(w["t"] - t) <= 1.0 and w.get("reason") for w in waived)]
 
 
+def cold_open(c, hook, words, runs, r, label):
+    """(errors, warnings, {hook_at, hook_len_s}) for a cold open: the word indexes of a verbatim line."""
+    E, W = [], []
+    lo, hi = r["hook_len_s"]
+    # measured like podcast-clip's plan.hook: first onset to the last word's end, pauses included
+    hl = words[hook[-1]]["t"] - words[hook[0]]["t"] + est_dur(words[hook[-1]]["w"])
+    if not lo <= hl <= hi:
+        E.append(f"{label} lasts ~{hl:.1f} s; it must be {lo}-{hi} s "
+                 f"(pick another whole idea, verbatim; never trim one to fit)")
+    elif hl > r.get("hook_target_s", hi):
+        W.append(f"{label} lasts ~{hl:.1f} s (target {r['hook_target_s']} s): keep it only if the "
+                 f"idea needs every word")
+    # a cold open is a whole idea: a stranger hears it alone, so it may not stop mid-thought
+    a0, a1 = hook[0], hook[-1]
+    waived = [w["t"] for w in c.get("boundary_waivers", []) if w.get("reason")]
+    def ok(i, pat): return closes(words, i, pat) or any(abs(t - words[max(i, 0)]["t"]) <= 1.0 for t in waived)
+    if not ok(a1, SENT_END):
+        E.append(f"{label} ends mid-sentence (\"{words[a1]['w']} | {words[a1 + 1]['w']}\"): a stranger "
+                 f"hears half an idea; extend it to the sentence end or pick another line")
+    if not ok(a0 - 1, CLAUSE_END):
+        E.append(f"{label} starts mid-clause (\"{words[a0 - 1]['w']} | {words[a0]['w']}\"): start it "
+                 f"where the thought starts")
+    if hook[0] == runs[0][0]:
+        W.append(f"the {label} is the body's first line: it plays twice in a row; pick a later line")
+    return E, W, {"hook_at": round(words[hook[0]]["t"], 2), "hook_len_s": round(hl, 1)}
+
+
 def check(c, words, r, pc, skipped=()):
     """(errors, warnings, computed) for one candidate."""
     E, W, cid = [], [], c.get("id", "?")
@@ -182,28 +213,18 @@ def check(c, words, r, pc, skipped=()):
         E.append(f"hook_line is not verbatim in the kept words: \"{c['hook_line']}\"")
     if pay is None:
         E.append(f"payoff_line is not verbatim in the kept words: \"{c['payoff_line']}\"")
+    info = {}
     if hook is not None:
-        lo, hi = r["hook_len_s"]
-        # measured like podcast-clip's plan.hook: first onset to the last word's end, pauses included
-        hl = words[hook[-1]]["t"] - words[hook[0]]["t"] + est_dur(words[hook[-1]]["w"])
-        if not lo <= hl <= hi:
-            E.append(f"cold open \"{c['hook_line']}\" lasts ~{hl:.1f} s; it must be {lo}-{hi} s "
-                     f"(pick another whole idea, verbatim; never trim one to fit)")
-        elif hl > r.get("hook_target_s", hi):
-            W.append(f"cold open lasts ~{hl:.1f} s (target {r['hook_target_s']} s): keep it only if the "
-                     f"idea needs every word")
-        # a cold open is a whole idea: a stranger hears it alone, so it may not stop mid-thought
-        a0, a1 = hook[0], hook[-1]
-        waived = [w["t"] for w in c.get("boundary_waivers", []) if w.get("reason")]
-        def ok(i, pat): return closes(words, i, pat) or any(abs(t - words[max(i, 0)]["t"]) <= 1.0 for t in waived)
-        if not ok(a1, SENT_END):
-            E.append(f"cold open ends mid-sentence (\"{words[a1]['w']} | {words[a1 + 1]['w']}\"): a stranger "
-                     f"hears half an idea; extend it to the sentence end or pick another line")
-        if not ok(a0 - 1, CLAUSE_END):
-            E.append(f"cold open starts mid-clause (\"{words[a0 - 1]['w']} | {words[a0]['w']}\"): start it "
-                     f"where the thought starts")
-        if hook[0] == runs[0][0]:
-            W.append("the cold open is the body's first line: it plays twice in a row; pick a later line")
+        e, w, info = cold_open(c, hook, words, runs, r, "cold open")
+        E += e; W += w
+    if c.get("hook_alt"):
+        alt = find_line(c["hook_alt"], words, runs)
+        if alt is None:
+            E.append(f"hook_alt is not verbatim in the kept words: \"{c['hook_alt']}\"")
+        else:
+            e, w, ai = cold_open(c, alt, words, runs, r, "alternate cold open")
+            E += e; W += w
+            info.update({"hook_alt_at": ai["hook_at"], "hook_alt_len_s": ai["hook_len_s"]})
     for s in skipped:
         s0, s1 = s["span"]
         inside = [words[i] for run in runs for i in run if s0 <= words[i]["t"] < s1]
@@ -248,8 +269,19 @@ def check(c, words, r, pc, skipped=()):
     for t in c.get("titles") or []:
         if "—" in t or "–" in t:
             E.append(f"title has a dash (on-screen copy rule): \"{t}\"")
-    return E, W, {"est_length_s": length, "total": total, "failed": failed,
-                  "joins": len(runs) - 1, "spans_far": len(spans) > 1}
+    return E, W, dict({"est_length_s": length, "total": total, "failed": failed,
+                       "joins": len(runs) - 1, "spans_far": len(spans) > 1}, **info)
+
+
+def jump(url, t):
+    """A link that starts the episode 1 s before t (caption times run up to ~0.5 s off)."""
+    if not url or t is None:
+        return fmt(t) if t is not None else "?"
+    s = max(0, int(t) - 1)
+    if "youtu" in url:
+        url = re.sub(r"[?&]t=\d+s?", "", url)
+        return f"[{fmt(t)}]({url}{'&' if '?' in url else '?'}t={s}s)"
+    return f"{fmt(t)} ({url})"
 
 
 def render(doc, ranked, rejected, r, pc, words_path):
@@ -265,13 +297,14 @@ def render(doc, ranked, rejected, r, pc, words_path):
     L += [f"- **Candidates:** {len(ranked) + len(rejected)} ({len(ranked)} passed the gates, "
           f"{len(rejected)} rejected). Rubric: clip-selection `references/rubric.md`.", "",
           f"## Ranked (top {len(top)})", "",
-          "| # | Score | Type | Length | Hook line | Payoff line | Why a stranger cares | Clipped |",
+          "| # | Score | Type | Length | Cold open (play) | Payoff line | Why a stranger cares | Clipped |",
           "|---|---|---|---|---|---|---|---|"]
     cell = lambda s: str(s).replace("|", "/").replace("\n", " ")
     for c in top:
         ac = c.get("already_clipped")
         L.append(f"| {c['rank']} | {c['total']} | {' + '.join(c['value_types'])} | {c['est_length_s']:.0f} s | "
-                 f"\"{cell(c['hook_line'])}\" | \"{cell(c['payoff_line'])}\" | {cell(c['who_relates'])} | "
+                 f"\"{cell(c['hook_line'])}\" {jump(ep.get('url'), c.get('hook_at'))} ~{c.get('hook_len_s', '?')} s | "
+                 f"\"{cell(c['payoff_line'])}\" | {cell(c['who_relates'])} | "
                  f"{ac['count'] if ac else '-'} |")
     for c in top:
         L += ["", f"### {c['rank']}. {c['name']} (`{c['id']}`, {c['total']})", ""]
@@ -281,7 +314,13 @@ def render(doc, ranked, rejected, r, pc, words_path):
             L.append(f"- **Joins far-apart spans:** each join is hidden under a cutaway or B-roll")
         L.append(f"- **Est. finished length:** {c['est_length_s']:.0f} s")
         L.append(f"- **Value:** {' + '.join(c['value_types'])}. **Who relates:** {c['who_relates']}")
-        L.append(f"- **Hook line:** \"{c['hook_line']}\"")
+        L.append(f"- **Cold open (proposed):** \"{c['hook_line']}\" at {jump(ep.get('url'), c.get('hook_at'))}, "
+                 f"~{c.get('hook_len_s', '?')} s. {c.get('hook_why', '')}".rstrip())
+        if c.get("hook_alt"):
+            L.append(f"- **Cold open (alternate):** \"{c['hook_alt']}\" at {jump(ep.get('url'), c.get('hook_alt_at'))}, "
+                     f"~{c.get('hook_alt_len_s', '?')} s")
+        L.append("- **Cold open approved:** " + ("yes" if c.get("hook_ok") else
+                                                "waiting for your OK (or name another line from this clip)"))
         L.append(f"- **Payoff line:** \"{c['payoff_line']}\"")
         L.append(f"- **Meaning check:** {c['meaning_check']}")
         L.append("- **Scores:** " + "; ".join(f"{k} {c['scores'][k]['s']} ({c['scores'][k]['why']})" for k in CRITERIA))
@@ -358,6 +397,13 @@ def main():
             (errors if write else warnings).append(f"{c['id']}: rank {c['_comp']['rank']} needs three titles (has {len(t)})")
         if c.get("pick") is not None and c["pick"] not in (1, 2, 3):
             errors.append(f"{c['id']}: pick must be 1, 2, 3 or null")
+        if not c.get("hook_why"):
+            (errors if write else warnings).append(f"{c['id']}: rank {c['_comp']['rank']} needs hook_why (one line: why "
+                                                   f"the cold open makes a stranger want the next sentence)")
+        if not c.get("hook_alt"):
+            warnings.append(f"{c['id']}: no hook_alt: give the reviewer a second cold open from the same clip")
+        if c.get("hook_ok") not in (None, True):
+            errors.append(f"{c['id']}: hook_ok is true (the reviewer approved the cold open) or absent")
 
     print(f"{len(cands)} candidates: {len(ranked)} ranked, {len(rejected)} rejected; length estimate from {pc['src']}")
     for c in ranked:
@@ -381,9 +427,12 @@ def main():
         return 1
     for c in cands:
         k = c.pop("_comp")
-        for key in ("est_length_s", "total", "rank"):
+        for key in ("est_length_s", "total", "rank", "hook_at", "hook_len_s", "hook_alt_at", "hook_alt_len_s"):
             c.pop(key, None)
         c["est_length_s"] = k["est_length_s"]
+        for key in ("hook_at", "hook_len_s", "hook_alt_at", "hook_alt_len_s"):
+            if key in k:
+                c[key] = k[key]
         c["status"] = "rejected" if k["failed"] else "ranked"
         if not k["failed"]:
             c["total"], c["rank"] = k["total"], k["rank"]

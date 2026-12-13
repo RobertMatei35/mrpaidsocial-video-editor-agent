@@ -94,7 +94,8 @@ the shared footage catalog. These receipts add no user approval gates.
      silence-cut pacing) → **reel-recut**, then Stages 4–6.
    - a **16:9 podcast or interview episode** to be cut into vertical clips → **clip-selection**
      first (episode map, 20+ candidates, gates, weighted rubric, ranked top 10 with three hook
-     titles each; the user picks the moments and titles), then **podcast-clip** per picked moment
+     titles each, and a proposed cold open per moment with a link that plays it; the user picks the
+     moments and titles and approves each cold open before anything is planned), then **podcast-clip** per picked moment
      (face-tracked 9:16 reframe, dialogue stacks, the source's graphics shown, spoken cold-open
      hook, verbatim karaoke captions, name tags; one `plan.json` per clip, built on reel-recut),
      then Stages 4–6. The look is a versioned clip style (`plan.style`, e.g. `podcast@2`). If

@@ -1234,3 +1234,20 @@ findings; -14.6 LUFS).
   both wrong builds and passes v3.
 - Reviewer on the 7 s cold open: "a bit long, but still better than it was before". Added to
   the clip-selection rubric's calibrated example.
+
+## 2026-12-13 — Cold opens are approved before anything is cut (clip-selection)
+
+Reviewer's process change after the round on cold opens: when the moments are presented,
+each one comes with its proposed cold open, so the reviewer can check it and approve it or name
+another line before any planning or rendering.
+
+- `check.py`: candidates gain `hook_alt` (a second cold open from the clip, same checks),
+  `hook_why` (needed for the top 10) and `hook_ok` (the reviewer's approval). `--write` stores
+  each cold open's episode time and length. `moments.md` shows the cold open with a link that
+  plays it in the episode (1 s early), its length, why it hooks, the alternate, and whether it
+  is approved.
+- clip-selection step 9: no clip is planned until its title is picked and its cold open approved,
+  even on a run asked to go end to end without stopping (one combined question, unless waived).
+  podcast-clip step 5 takes `plan.hook` from the approved line; the pipeline lane says the same.
+- Tested on a scratch copy of the episode's candidates: links, lengths, alternate and approval
+  render correctly; `--write` refuses a top-10 candidate without `hook_why`.

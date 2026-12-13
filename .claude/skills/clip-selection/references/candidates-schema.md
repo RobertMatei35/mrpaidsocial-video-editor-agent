@@ -32,7 +32,10 @@ title uploads with; the episode's own channel is never counted; hits before `air
 | `cuts` | `[[c0, c1], …]` removals inside the spans (words starting in `[c0, c1)` go) |
 | `value_types` | one or two of `useful`, `impressive`, `contrarian` |
 | `who_relates` | one line: who lives or fears this and why a stranger cares |
-| `hook_line` | the cold-open line, **verbatim** from the transcript, inside the spans, 3-5 s spoken (`hook_len_s`) |
+| `hook_line` | the proposed cold open, **verbatim** from the transcript, inside the spans: a whole idea with intrigue, 3-8 s spoken (`hook_len_s`, target `hook_target_s` 5 s; SKILL.md "The cold open") |
+| `hook_alt` | a second cold open from the same clip, same rules, offered to the reviewer beside `hook_line` (the checker warns when a top candidate has none) |
+| `hook_why` | one line: why the cold open makes a stranger want the next sentence (needed for the top `top_n`) |
+| `hook_ok` | `true` once the reviewer approved the cold open (after swapping in `hook_alt` or their own line, if they chose one), else absent |
 | `payoff_line` | the line that lands the point, **verbatim**, inside the spans |
 | `meaning_check` | one sentence: what the speaker means in the original order, and that the cut version still says it |
 | `gates` | `{stake, standalone, payoff, meaning}`, each `{"pass": true\|false, "why": "…"}` |
@@ -45,6 +48,7 @@ title uploads with; the episode's own channel is never counted; hits before `air
 
 **Computed by `check.py --write`** (do not hand-edit): `est_length_s` (finished length: body
 after pause removal + cold open + its join padding + end hold), `total`, `status`
-(`ranked` / `rejected`), `rank`. Measured against five delivered clips, `est_length_s` came
+(`ranked` / `rejected`), `rank`, and the cold opens' episode times and spoken lengths
+`hook_at`, `hook_len_s`, `hook_alt_at`, `hook_alt_len_s` (caption times: up to ~0.5 s off). Measured against five delivered clips, `est_length_s` came
 within 3 s of the render (−2.7 to +0.4 s; captions carry word onsets only, so word lengths are
 estimated).
