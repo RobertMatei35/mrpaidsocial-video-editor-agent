@@ -22,7 +22,7 @@ The joined file is then an ordinary segment: audio16.wav + whisper, analyze_seg.
 and plan.json (seg "<joinNN>.mkv", caption_words "source/<joinNN>-words.json") work unchanged; the
 fitted offset comes out near 0. build_clip.py refuses a join inside the body that no insert covers:
 hide every join under a cutaway or B-roll."""
-import json, os, subprocess, sys, tempfile
+import json, math, os, subprocess, sys, tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -80,39 +80,51 @@ def main():
                 w, h, fps = bc.probe_video(path)
                 dur = float(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of",
                                             "csv=p=0", str(path)], capture_output=True, text=True, check=True).stdout)
+                # a section download's video can start later than its audio (it starts at a keyframe):
+                # the cut must start both on the same real frame, so keep the video's first timestamp
+                vstart = float(subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
+                                               "stream=start_time", "-of", "csv=p=0", str(path)],
+                                              capture_output=True, text=True, check=True).stdout.strip() or 0)
                 if s["seg"] in known:
                     off, how = known[s["seg"]], "given"
                 else:
                     off, n = fit(path, words, Path(td)); how = f"fitted from {n} words"
-                probes[s["seg"]] = (w, h, fps, dur, off)
-                print(f"{s['seg']}: {w}x{h} @ {fps} fps, {dur:.1f} s, offset {off:.3f} ({how})")
+                probes[s["seg"]] = (w, h, fps, dur, off, vstart)
+                print(f"{s['seg']}: {w}x{h} @ {fps} fps, {dur:.1f} s, video from {vstart:.3f} s, offset {off:.3f} ({how})")
     shapes = {p[:3] for p in probes.values()}
     if len(shapes) > 1:
         raise SystemExit(f"segments differ in size or frame rate: {shapes}")
     w, h, fps = shapes.pop()
     t, inputs, chains = 0.0, [], []
     for k, s in enumerate(secs):
-        _, _, _, dur, off = probes[s["seg"]]
+        _, _, _, dur, off, vstart = probes[s["seg"]]
         a, b = s["episode"]
         s0, s1 = a - off - pad, b - off + pad
         if s0 < 0 or s1 > dur:
             raise SystemExit(f"{s['seg']}: span {a}-{b} needs segment {s0:.2f}-{s1:.2f} s but the file runs "
                              f"0-{dur:.2f} s; download a wider section")
-        n = int(round((s1 - s0) * fps))  # whole frames, so the sections concatenate without drift
-        d = float(n / fps)  # fps may be a Fraction (24000/1001)
-        s.update(offset=round(off, 3), segment=[round(s0, 3), round(s0 + d, 3)], joined=[round(t, 3), round(t + d, 3)])
-        inputs += ["-ss", f"{s0:.3f}", "-i", str(root / "source" / s["seg"])]
+        f = float(fps)
+        s0 = vstart + math.ceil(round((s0 - vstart) * f, 6)) / f  # the first real frame at or after the span start
+        n = int(round((s1 - s0) * f))  # whole frames, so the sections concatenate without drift
+        d = n / f
+        if s0 + d > dur:
+            raise SystemExit(f"{s['seg']}: the span runs past the end of the file; download a wider section")
+        s.update(offset=round(off, 3), segment=[round(s0, 4), round(s0 + d, 4)], joined=[round(t, 4), round(t + d, 4)])
+        # seek early and keep the file's own timestamps (-copyts): picture and sound are cut on one clock
+        inputs += ["-ss", f"{max(0.0, s0 - 2):.3f}", "-i", str(root / "source" / s["seg"])]
         fade_in = "" if k == 0 else ",afade=t=in:d=0.01"
         fade_out = "" if k == len(secs) - 1 else f",afade=t=out:st={d - 0.01:.4f}:d=0.01"
-        chains.append(f"[{k}:v]trim=duration={d:.6f},setpts=PTS-STARTPTS[v{k}];"
-                      f"[{k}:a]atrim=duration={d:.6f},asetpts=PTS-STARTPTS,aresample=48000{fade_in}{fade_out}[a{k}]")
+        # half a frame of tolerance on the picture (millisecond timestamps), the sound cut exactly
+        chains.append(f"[{k}:v]trim=start={s0 - 0.5 / f:.6f}:end={s0 + (n - 0.5) / f:.6f},setpts=PTS-STARTPTS[v{k}];"
+                      f"[{k}:a]atrim=start={s0:.6f}:end={s0 + d:.6f},asetpts=PTS-STARTPTS,"
+                      f"aresample=48000{fade_in}{fade_out}[a{k}]")
         t += d
     graph = ";".join(chains) + ";" + "".join(f"[v{k}][a{k}]" for k in range(len(secs))) + \
         f"concat=n={len(secs)}:v=1:a=1[v][a]"
     out = root / "source" / f"{name}.mkv"
     if out.exists():
         raise SystemExit(f"{out} exists: joined segments are never overwritten, pick a new name")
-    subprocess.run(["ffmpeg", "-nostdin", "-v", "error", *inputs, "-filter_complex", graph, "-map", "[v]",
+    subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-copyts", *inputs, "-filter_complex", graph, "-map", "[v]",
                     "-map", "[a]", "-c:v", "libx264", "-crf", "12", "-preset", "medium", "-pix_fmt", "yuv420p",
                     "-r", str(fps), "-c:a", "flac", str(out)], check=True)
     # caption words onto the joined timeline: joined = section start + (episode - offset - segment start)

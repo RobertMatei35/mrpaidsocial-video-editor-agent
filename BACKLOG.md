@@ -75,7 +75,7 @@ Status values: `todo` · `in_progress` · `blocked` · `done`
   HIGH dead-air finding at the end (1.27 s) is gone.
 
 ## T3 — Moment-scoring skill
-- priority: 3 · effort: medium · status: built, awaiting the first real episode · blocked_by: —
+- priority: 3 · effort: medium · status: built and tested; awaiting the first real episode · blocked_by: —
 - why: picks underperformed. Personal anecdotes with no stake for a stranger; value carried only by the
   title; strong long stories rejected instead of condensed, kept ones left over length (83-91 s against
   60 s); no ranking; "why it works" described instead of tested; no check of other channels (4+ posted
@@ -96,7 +96,7 @@ Status values: `todo` · `in_progress` · `blocked` · `done`
   - [ ] run on a new episode produces ≥ 20 candidates and a ranked top 10 with all fields filled
   - [x] every `hook_line` / `payoff_line` is verbatim from the transcript (`check.py` string match)
   - [ ] `already_clipped` filled for the top 5 of that episode
-  - [ ] a clip built from far-apart spans of that episode, joins covered
+  - [x] a clip built from spans in two separate segments, the join covered (tested 2026-12-13 on scratch copies)
   - [x] existing plans build byte-identical after the `build_clip.py` change
 - evidence (2026-12-12, scratch copies only): `check.py` caught a non-verbatim hook and payoff, a
   mid-sentence span end, a mid-clause cut and a wrong value type, and refused `--write`; its length estimate
@@ -104,7 +104,14 @@ Status values: `todo` · `in_progress` · `blocked` · `done`
   known for a past episode (1 channel each, 3-4 days after air) and none for a fourth moment; the
   date filter dropped a 2018 talk. A delivered clip rebuilt before and after the change: identical
   SHA-256 for the render and the vertical. `join_segs.py` joined two spans from two segments (110.8 s);
-  its fitted offsets matched the build logs within 0.005 s.
+  its fitted offsets matched the build logs within 0.005 s. 2026-12-13: a 105.6 s test clip from two
+  spans in two segments: the build refused the plan without the covering insert and a cold open
+  across the join; the render shows the listener cutaway over the join (65.06-66.35 s, join at
+  65.58 s), caption pages break at the join, the join's 3 kHz+ energy is -58.7 dBFS (silence, no
+  click), -14.7 LUFS / -1.5 dBTP, local video-qa 0 critical/high/medium (89 low caption_mismatch,
+  the same karaoke-page pattern as the delivered clips). Fixed on the way: joined picture and
+  sound were cut on different instants (section downloads start their video at a keyframe) and a
+  duration trim kept one extra frame.
 
 ## T4 — Retention devices in the podcast lane
 - priority: 4 · effort: medium · status: done · blocked_by: —

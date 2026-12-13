@@ -1134,7 +1134,9 @@ def captions(plan, words, layout_at, sil=(), shift=0.0):
     for d in plan.get("drop", []):  # misheard words: [{"text": "is", "near": 28.9}]
         cand = [w for w in words if norm(w["text"]) == norm(d["text"]) and abs(w["start"] - d["near"]) < 1.0]
         if cand: words.remove(min(cand, key=lambda w: abs(w["start"] - d["near"])))
-    def seg_id(t): return sum(1 for c0, _ in cuts if t >= c0)
+    # a caption page never spans a plan cut or a join between two moments of the episode
+    breaks = sorted([c0 for c0, _ in cuts] + seg_joins(plan))
+    def seg_id(t): return sum(1 for c in breaks if t >= c)
     ws = [dict(w, start=max(w["start"], a)) for w in words
           if a - 0.2 <= w["start"] < b + 0.15 and not in_cut(w["start"])  # caption-onset jitter
           and norm(w["text"]) not in FILLERS and w["text"] != ">>"]
@@ -1151,7 +1153,7 @@ def captions(plan, words, layout_at, sil=(), shift=0.0):
         return any(j[:2] == (norm(prev), norm(cur)) for j in joins if len(j) >= 2)
     for i, w in enumerate(ws):
         nxt = ws[i + 1]["start"] if i + 1 < len(ws) else b
-        stop = min([c0 for c0, _ in cuts if c0 > w["start"]] + [b, nxt, w["start"] + 0.7])
+        stop = min([c for c in breaks if c > w["start"]] + [b, nxt, w["start"] + 0.7])
         w["end"] = stop
     pages, cur = [], []
     for i, w in enumerate(ws):
@@ -1264,15 +1266,20 @@ def check_plan(plan):
         print(f"warning: title has {len(plan['banner'])} lines; the style allows {hk['title']['max_lines']}")
 
 
+def seg_joins(plan):
+    """Join times of a segment made by join_segs.py (segment seconds); [] for a plain segment."""
+    side = ROOT / "source" / (plan["seg"] + ".join.json")
+    return json.loads(side.read_text(encoding="utf-8"))["joins"] if side.exists() else []
+
+
 def check_joins(plan, inserts):
     """A segment made by join_segs.py carries its joins (<seg>.join.json). Every join inside the body
     must sit under an insert (a cutaway or B-roll): the speaker visibly jumps between two moments of the
     episode there. A join inside a plan cut moves the seam to that cut, so the insert covers the cut. The
     cold open must come from one section. Plain segments have no sidecar and skip this."""
-    side = ROOT / "source" / (plan["seg"] + ".join.json")
-    if not side.exists():
+    joins = seg_joins(plan)
+    if not joins:
         return
-    joins = json.loads(side.read_text(encoding="utf-8"))["joins"]
     a, b = plan["range"]
     if plan.get("hook") and any(plan["hook"][0] < j < plan["hook"][1] for j in joins):
         raise SystemExit(f"the hook {plan['hook']} crosses a join of {plan['seg']}: take the cold open from one section")

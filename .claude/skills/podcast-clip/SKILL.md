@@ -243,11 +243,24 @@ From there the joined file is an ordinary segment: plan `seg: "join01.mkv"` and
 `track_faces.py` as usual (the fitted offset comes out near 0). The source camera cut at a join
 shows up as a shot change.
 
+- **Cut on the source's clock.** A section download's video starts later than its audio (at a
+  keyframe: 1.6-4.1 s in seen files). `join_segs.py` keeps the files' own timestamps (`-copyts`),
+  starts each section on its first real frame at or after the span start, starts the sound at that
+  same instant, and trims the picture by frame count. Measured: each joined frame is the source
+  frame for that instant (mean pixel difference 0.10 against ~2 for its neighbours), the audio
+  within 0.5 ms, the frame count exactly the sidecar's. Seeking with `-ss` alone left picture and
+  sound up to a frame apart, and a duration-based trim let one extra frame through.
+- **Captions break at a join.** A caption page never spans a join, exactly as it never spans a plan
+  cut: the last words of one moment and the first of the next are on separate pages.
 - **Every join is hidden under an insert** (reviewer decision): a listening cutaway or B-roll over
   the join, at least 0.1 s each side. A join inside a plan cut moves the seam to that cut, so the
   insert covers the whole cut. The build refuses an uncovered join and a cold open that crosses one.
-- Plain segments have no `.join.json`, so the check never runs for them: an existing plan builds
-  byte-identical to before (verified by rebuilding a delivered clip before and after the change).
+- Plain segments have no `.join.json`, so neither the check nor the caption break applies: an
+  existing plan builds byte-identical to before (verified by rebuilding a delivered clip before and
+  after each change).
+- **Verify on the render:** a frame sheet across the insert with the join inside it, the caption
+  pages either side of the join, and the 3 kHz+ energy at the join (it sits in the pause between
+  sentences, with a 10 ms fade each side, so it should be at the level of the silence).
 
 ## Graphic cards (HyperFrames)
 

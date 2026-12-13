@@ -1135,3 +1135,24 @@ cuts" while kept ones ran 83-91 s against 60 s, no ranking, no check of other ch
   joined segment, and a whole-episode run (both on the first new episode).
 - Lesson: YouTube search on a spoken quote finds nothing; clip channels title uploads with the
   guest's name and the topic, so search by those and read the hits.
+
+## 2026-12-13 — Far-apart spans tested end to end; two join fixes (podcast-clip)
+
+Finished the test the 2026-12-12 session stopped: one clip built from spans in two separate
+segments (scratch copies of a past episode; no project or delivered video touched).
+
+- Fix 1 (`join_segs.py`): the picture was trimmed by duration rounded to 6 decimals and kept one
+  extra frame (2660 for 2659). Now trimmed by frame count.
+- Fix 2 (`join_segs.py`): section downloads start their video at a keyframe 1.6-4.1 s after the
+  audio, so seeking with `-ss` cut picture and sound on different instants. Now cut with the files'
+  own timestamps (`-copyts`) on the first real frame, sound from the same instant. Verified by
+  pixels (joined frame = source frame at that pts, mean diff 0.10) and audio cross-correlation
+  (within 0.5 ms).
+- Fix 3 (`build_clip.py`): a caption page spanned the join ("THING 20 YEARS"). Joins now break
+  caption pages like plan cuts. Plain plans unaffected: a delivered clip still renders
+  byte-identical.
+- Verified on the render: the build refused a plan without the covering insert and a cold open
+  across the join; the listener cutaway covers the join; no click (-58.7 dBFS 3 kHz+ at the join);
+  -14.7 LUFS / -1.5 dBTP; local video-qa 0 critical/high/medium.
+- Lesson: a probe that seeks without the file's own timestamps can report a one-frame error that
+  is not there. Compare frames by their pts (`-copyts`, select by time), not by `-ss` alone.
