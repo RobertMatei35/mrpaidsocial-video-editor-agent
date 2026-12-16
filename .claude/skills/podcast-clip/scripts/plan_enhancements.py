@@ -1,25 +1,31 @@
 #!/usr/bin/env python3
-"""Propose a clip's enhancements (punch-ins, B-roll, graphic cards, charts) from its words.
+"""Propose a clip's enhancements (punch-ins, B-roll, graphic cards, diagrams, charts) from its words.
 
-usage: python plan_enhancements.py <project-dir> <clipNN> [--style REF] [--gap S]
+usage: python plan_enhancements.py <project-dir> <clipNN> [--style REF] [--gap S] [--cover F]
 
 Reads <clip>/plan.json and the clip's words (the same timing build_clip.py places things against),
 then writes <clip>/enhance.json and prints a table:
 
 - the visual-change timeline the plan already has (source camera cuts, the hook join, name tags,
-  plan overlays and inserts, the style's automatic punch-ins) and every stretch longer than --gap
-  (default 5 s) with nothing changing on screen;
+  plan overlays and inserts, the style's automatic punch-ins) and every stretch longer than the gap
+  (style planner.gap_s, default 5 s; --gap overrides) with nothing changing on screen;
 - candidates, each with its time (segment seconds, and vertical seconds before pause removal), the
   words, why it was picked and a source idea: punch-ins (the style's own proposal), B-roll phrases
-  with search terms, number cards (spoken figures), quote cards (short self-contained lines) and
-  charts (figures with a measurable quantity);
+  with their source routes in the style's order (stock search terms first; capture / web only for a
+  named event, product or place; a scene to animate; generated last), number cards (spoken figures),
+  quote cards (short self-contained lines), diagrams (timeline: years named close together; compare:
+  a comparison in one sentence; steps: ordinal markers; flow: a cause -> effect link) and charts
+  (figures with a measurable quantity);
 - `recommended`: a set that fills the long stretches first, inside the style's rules (takeovers
-  capped by graphics.max_takeovers, B-roll gaps by broll.min_gap_s).
+  capped by graphics.max_takeovers and spaced by planner.takeover_gap_s, B-roll gaps by
+  broll.min_gap_s), preferring the kinds in planner.prefer; then, while the recommended B-roll and
+  graphics cover less than planner.target_cover of the clip (--cover overrides), it adds more.
 
 It proposes only. Show the table to the user, wait for their choice, then copy the approved items
-into plan.json (punch / inserts / overlays) and make their media (render_graphic.py,
-render_chart.py, broll-capture). Nothing here generates or downloads anything, so it costs nothing.
-`--style` plans against another style than the plan's (e.g. podcast@2 for a v1 plan).
+into plan.json (punch / inserts / overlays) and make their media (fetch_broll.py, render_scene.py,
+render_graphic.py, render_chart.py, broll-capture). Nothing here generates or downloads anything, so
+it costs nothing. `--style` plans against another style than the plan's (e.g. podcast@2 for a v1
+plan).
 """
 import json, re, sys
 from pathlib import Path
@@ -48,6 +54,112 @@ VERBS = {"goes", "go", "going", "gone", "went", "happen", "happens", "happened",
 MEASURES = {"percent", "rate", "rates", "spread", "spreads", "years", "year", "months", "dollars", "trillion",
             "billion", "million", "debt", "inflation", "growth", "default", "defaults", "unemployment", "gdp",
             "yield", "price", "prices", "double", "doubles", "doubled", "triple", "triples", "tripled"}
+# spoken patterns a diagram card can draw
+YEAR_RE = re.compile(r"^(?:19|20)\d\d(?:s|'s)?$")
+DECADES = {"fifties", "sixties", "seventies", "eighties", "nineties"}
+COMPARE_WORDS = {"versus", "vs", "compared", "comparison", "unlike", "whereas"}
+COMPARE_PAIRS = {("more", "than"), ("less", "than"), ("fewer", "than"), ("better", "than"), ("worse", "than"),
+                 ("bigger", "than"), ("smaller", "than"), ("cheaper", "than"), ("higher", "than"), ("lower", "than"),
+                 ("faster", "than"), ("slower", "than"), ("rather", "than"), ("instead", "of"), ("difference", "between")}
+ORDINALS = {"first", "firstly", "second", "secondly", "third", "thirdly", "fourth", "fifth", "finally", "lastly"}
+CAUSE_PAIRS = {("leads", "to"), ("lead", "to"), ("led", "to"), ("results", "in"), ("resulted", "in"),
+               ("which", "means"), ("that", "means")}
+CAUSE_WORDS = {"causes", "caused", "drives", "drove", "triggers", "triggered", "fuels", "fueled", "fuelled", "therefore"}
+LOOP_WORDS = {"cycle", "spiral", "loop", "vicious", "snowball", "snowballs", "flywheel", "feeds"}
+DIAGRAMS = ("compare_card", "timeline_card", "steps_card", "flow_card")
+TAKE = ("number_card", "quote_card", "chart") + DIAGRAMS
+DIAGRAM_S = {"compare_card": 4.0, "timeline_card": 5.0, "steps_card": 4.5, "flow_card": 4.5}
+
+
+def low(w):
+    return re.sub(r"[^a-z0-9']", "", w.lower())
+
+
+def diagram_candidates(said, max_on=4.5, fade=0.15):
+    """Spoken patterns a diagram card can draw, from the clip's words [(t, word)] (segment seconds):
+    timeline (2+ different years or decades within 25 s), compare (a comparison inside one sentence;
+    bars when it holds 2+ figures), steps (2+ different ordinal markers within 40 s), flow (a cause ->
+    effect link inside one sentence; a cycle word suggests a loop). Returns
+    [(kind, t, text, why, proposal, score)]. Labels in the proposals are placeholders with the words
+    that follow each marker: write the card's short text from them, never paste the sentence."""
+    toks = [(t, w, low(w)) for t, w in said]
+    out = []
+
+    def after(i, n=5):
+        ws = [w.strip(".,!?;:") for _, w, k in toks[i + 1:i + 1 + 2 * n] if k and k not in FUNCTION]
+        return " ".join(ws[:n])
+
+    def timing(ts):
+        dur = min(max_on, round(ts[-1] - ts[0] + 1.8, 1))
+        return dur, [round(min(fade + 0.1 + x - ts[0], dur - 0.8), 2) for x in ts]
+
+    def runs(marks, within):
+        groups, cur = [], []
+        for m in marks:
+            if cur and m[1] - cur[-1][1] > within:
+                groups.append(cur); cur = []
+            if all(m[2] != c[2] for c in cur):  # a word said twice counts once
+                cur.append(m)
+        return groups + ([cur] if cur else [])
+
+    years = [(i, t, k) for i, (t, w, k) in enumerate(toks) if YEAR_RE.match(k) or k in DECADES]
+    for g in runs(years, 25.0):
+        if len(g) < 2:
+            continue
+        g = g[:5]
+        dur, at = timing([m[1] for m in g])
+        out.append(("timeline_card", g[0][1], " / ".join(toks[m[0]][1].strip(".,!?") + " " + after(m[0], 4) for m in g),
+                    f"{len(g)} dates named within {g[-1][1] - g[0][1]:.0f} s",
+                    {"events": [{"when": toks[m[0]][1].strip(".,!?"), "label": f"<3-5 words: {after(m[0])}>"} for m in g],
+                     "at": at, "duration": dur, "word": toks[g[0][0]][1].strip(".,!?"), "near": round(g[0][1], 2)},
+                    1.6 + 0.2 * (len(g) - 2)))
+    marks = [(i, t, k) for i, (t, w, k) in enumerate(toks) if k in ORDINALS]
+    for g in runs(marks, 40.0):
+        if len(g) < 2:
+            continue
+        g = g[:5]
+        dur, at = timing([m[1] for m in g])
+        out.append(("steps_card", g[0][1], " / ".join(toks[m[0]][1] + " " + after(m[0], 4) for m in g),
+                    "ordinal markers: " + ", ".join(m[2] for m in g),
+                    {"steps": [f"<3-6 words: {after(m[0])}>" for m in g], "at": at, "duration": dur,
+                     "word": toks[g[0][0]][1].strip(".,!?"), "near": round(g[0][1], 2)}, 1.5))
+    for sent in sentences(said):
+        ks = [low(w) for _, w in sent]
+        text = " ".join(w for _, w in sent)
+        pairs = set(zip(ks, ks[1:]))
+        cmp_hit = sorted(" ".join(p) for p in pairs & COMPARE_PAIRS) + sorted(set(ks) & COMPARE_WORDS)
+        if cmp_hit:
+            nums = [number_value(w) for _, w in sent if number_value(w) is not None]
+            items = [{"label": "<A>", "value": nums[0]}, {"label": "<B>", "value": nums[1]}] if len(nums) >= 2 \
+                else [{"label": "<A>"}, {"label": "<B>"}]
+            out.append(("compare_card", sent[0][0], text, "comparison: " + ", ".join(cmp_hit),
+                        {"items": items, "word": sent[0][1].strip(".,!?"), "near": round(sent[0][0], 2)},
+                        1.4 + (0.3 if len(nums) >= 2 else 0.0)))
+        cause_hit = sorted(" ".join(p) for p in pairs & CAUSE_PAIRS) + sorted(set(ks) & CAUSE_WORDS)
+        if cause_hit or sum(k in ("because", "so") for k in ks) >= 2:
+            loop = bool(set(ks) & LOOP_WORDS)
+            nodes = ["<cause>", "<effect>"] + (["<what it feeds back into>"] if loop else [])
+            out.append(("flow_card", sent[0][0], text, "cause -> effect: " + (", ".join(cause_hit) or "because / so")
+                        + (" (a cycle word: loop)" if loop else ""),
+                        {"nodes": nodes, "links": [""] * (len(nodes) - 1), "loop": loop,
+                         "word": sent[0][1].strip(".,!?"), "near": round(sent[0][0], 2)},
+                        1.3 + (0.2 if cause_hit else 0.0) + (0.2 if loop else 0.0)))
+    return out
+
+
+def broll_routes(phrase, proper, sources):
+    """Where a B-roll phrase's footage could come from, best first, among the style's allowed sources.
+    Stock comes first (decided 2026-12-13); a named event, product or place may justify a capture or the
+    web exception, which stock cannot show."""
+    order = (["capture", "web", "stock", "scene"] if proper else ["stock", "scene", "capture", "generated"]) + ["episode"]
+    idea = {"stock": f"stock: fetch_broll.py stock \"{phrase}\"",
+            "scene": f"scene: animate \"{phrase}\" (render_scene.py)",
+            "capture": f"capture: the official page or headline for \"{phrase}\"",
+            "web": f"web (exception): footage of \"{phrase}\" itself, only if stock cannot show it",
+            "generated": f"generated: an AI clip of \"{phrase}\" (quote the cost first)",
+            "episode": "episode: a cutaway / the other person listening"}
+    routes = [r for r in order if r in sources]
+    return routes, "; ".join(idea[r] for r in routes[:3])
 
 
 def number_value(tok):
@@ -79,13 +191,15 @@ def main():
     if len(args) < 2:
         raise SystemExit(__doc__)
     project, clip_name = args[0], args[1]
-    gap_s = float(opts.get("--gap", 5.0))
     clip = Path(project).resolve() / clip_name
     plan = json.loads((clip / "plan.json").read_text(encoding="utf-8"))
     if "--style" in opts:
         plan["style"] = opts["--style"]
     bc.setup(project, plan)
     ST = bc.ST
+    PL = ST["planner"]
+    gap_s = float(opts.get("--gap", PL["gap_s"]))
+    cover_target = float(opts.get("--cover", PL["target_cover"]))
     words = bc.clip_words(clip, plan)
     said = bc.spoken(plan, words)
     pieces, total = bc.pieces_of(plan)
@@ -125,6 +239,7 @@ def main():
     loud = bc.word_loudness(clip, said)
     ref_db = sorted(loud.values())[len(loud) // 2] if loud else 0.0
     emph = bc.emphasis_words(plan)
+    broll_s = min(PL["broll_s"], ST["broll"]["max_len_s"])
     cands = []
     def add(kind, t, text, why, proposal, source_idea="", score=0.0):
         cands.append({"id": f"{kind[:2]}{len([c for c in cands if c['kind'] == kind]) + 1}", "kind": kind,
@@ -181,44 +296,62 @@ def main():
                     phrase = " ".join(x for _, x in run[:3])
                     proper = any(x[:1].isupper() for _, x in run)
                     sc = sum(loud.get(t0, -99) > ref_db for t0, _ in run) * 0.5 + (1.0 if proper else 0.0)
+                    routes, idea = broll_routes(phrase, proper, ST["broll"]["sources"])
                     add("broll", run[0][0], phrase, "proper noun / acronym" if proper else "concrete phrase",
-                        {"word": run[0][1], "near": round(run[0][0], 2), "duration": 2.5},
-                        ("capture: a headline or official page for " if proper else "search: ") + f"\"{phrase}\""
-                        + "; or episode: a cutaway / the other person listening", 0.8 + sc)
+                        {"word": run[0][1], "near": round(run[0][0], 2), "duration": broll_s,
+                         "source": routes[0] if routes else "episode"}, idea, 0.8 + sc)
+                    cands[-1]["routes"] = routes
                 run = []
+
+    # diagrams: timelines, comparisons, steps, cause -> effect
+    for kind, t, text, why, proposal, score in diagram_candidates(said, ST["graphics"]["max_on_screen_s"],
+                                                                  ST["graphics"]["fade_s"]):
+        add(kind, t, text, why, proposal, "drawn from the speaker's words (render_graphic.py " + kind + ")", score)
 
     # -- recommended: fill the longest stretch, recompute, repeat (inside the style's rules) --
     take_cap = ST["graphics"]["max_takeovers"] if (ST["graphics"]["enabled"] or ST["charts"]["enabled"]) else 0
-    allowed = {"punch": ST["punch_in"]["enabled"], "broll": ST["broll"]["enabled"],
-               "number_card": ST["graphics"]["enabled"] and "number_card" in ST["graphics"]["kinds"],
-               "quote_card": ST["graphics"]["enabled"] and "quote_card" in ST["graphics"]["kinds"],
-               "chart": ST["charts"]["enabled"]}
+    gr = ST["graphics"]
+    allowed = {"punch": ST["punch_in"]["enabled"], "broll": ST["broll"]["enabled"], "chart": ST["charts"]["enabled"]}
+    allowed.update({k: gr["enabled"] and k in gr["kinds"] for k in ("number_card", "quote_card") + DIAGRAMS})
     pi = ST["punch_in"]
-    length = {"punch": pi["in_s"] + pi["hold_s"] + pi["out_s"], "broll": 2.5, "chart": ST["charts"]["max_on_screen_s"],
+    length = {"punch": pi["in_s"] + pi["hold_s"] + pi["out_s"], "broll": broll_s, "chart": ST["charts"]["max_on_screen_s"],
               "number_card": 3.0, "quote_card": 3.0}
-    TAKE = ("number_card", "quote_card", "chart")
+    length.update({k: min(s, gr["max_on_screen_s"]) for k, s in DIAGRAM_S.items()})
+    for c in cands:  # a diagram proposes its own length (from the spacing of what it draws)
+        if c["kind"] in DIAGRAMS and c["proposal"].get("duration"):
+            c["len"] = c["proposal"]["duration"]
+    clen = lambda c: c.get("len", length[c["kind"]])
+    prefer = PL["prefer"]
+    pref = lambda c: 0.12 * (len(prefer) - prefer.index(c["kind"])) if c["kind"] in prefer else 0.0
     rec = [c for c in cands if c["kind"] == "punch"]  # the style's own proposal, already in the timeline
     base = sorted({t for t, _ in events} | {round(total, 2)})
     def marks():
         m = set(base)
         for c in rec:
             if c["kind"] != "punch":
-                m |= {c["vt"], round(min(total, c["vt"] + length[c["kind"]]), 2)}
+                m |= {c["vt"], round(min(total, c["vt"] + clen(c)), 2)}
         return sorted(m)
     def ok(c):
         if not allowed[c["kind"]] or c in rec:
             return False
-        span = (c["vt"], c["vt"] + length[c["kind"]])
-        if any(r["kind"] != "punch" and r["vt"] < span[1] and span[0] < r["vt"] + length[r["kind"]] for r in rec):
+        span = (c["vt"], c["vt"] + clen(c))
+        if any(r["kind"] != "punch" and r["vt"] < span[1] and span[0] < r["vt"] + clen(r) for r in rec):
             return False  # never two elements at once
         if c["kind"] in TAKE:
             n_take = sum(r["kind"] in TAKE for r in rec)
-            if n_take >= take_cap or any(r["kind"] in TAKE and abs(r["vt"] - c["vt"]) < 8 for r in rec):
+            if n_take >= take_cap or any(r["kind"] in TAKE and abs(r["vt"] - c["vt"]) < PL["takeover_gap_s"] for r in rec):
                 return False
         if c["kind"] == "broll" and any(r["kind"] == "broll" and abs(r["vt"] - c["vt"]) < ST["broll"]["min_gap_s"]
-                                        + length["broll"] for r in rec):
+                                        + clen(r) for r in rec):
             return False
         return True
+    def covered():
+        """Share of the clip under a recommended insert or graphic (punch-ins excluded)."""
+        spans = sorted((c["vt"], min(total, c["vt"] + clen(c))) for c in rec if c["kind"] != "punch")
+        tot, end = 0.0, 0.0
+        for a0, a1 in spans:
+            tot += max(0.0, a1 - max(a0, end)); end = max(end, a1)
+        return tot / total if total else 0.0
     dead = set()
     while True:
         m = marks()
@@ -231,8 +364,15 @@ def main():
         pool = [c for c in cands if g0 + 0.8 <= c["vt"] <= g1 - 0.8 and ok(c)]
         if not pool:
             dead.add((g0, g1)); continue
-        rec.append(max(pool, key=lambda c: c["score"] - abs(c["vt"] - mid) / 6))
+        rec.append(max(pool, key=lambda c: c["score"] + pref(c) - abs(c["vt"] - mid) / 6))
+    # a visual-first style: keep adding the best that fits until the target share is covered
+    while covered() < cover_target:
+        pool = [c for c in cands if c["kind"] != "punch" and ok(c)]
+        if not pool:
+            break
+        rec.append(max(pool, key=lambda c: c["score"] + pref(c)))
     left = [(t0, t1) for t0, t1 in zip(marks(), marks()[1:]) if t1 - t0 > gap_s]
+    share = covered()
     rec = [c["id"] for c in rec]
     for c in cands:
         c["recommended"] = c["id"] in rec
@@ -242,7 +382,8 @@ def main():
            "note": "times: t = segment s (use in plan.json), vt = vertical s before pause removal",
            "timeline": [{"vt": t, "event": k} for t, k in events],
            "gaps": [{"from": g0, "to": g1, "len": round(g1 - g0, 2)} for g0, g1 in gaps],
-           "candidates": cands, "left_after_recommended": [[x, y] for x, y in left]}
+           "candidates": cands, "left_after_recommended": [[x, y] for x, y in left],
+           "cover": {"target": cover_target, "recommended": round(share, 3)}}
     (clip / "enhance.json").write_text(json.dumps(out, indent=1), encoding="utf-8")
     print(f"\n{clip_name}: style {out['style']}, {total:.1f} s vertical; {len(events)} visual changes, "
           f"{len(gaps)} stretches > {gap_s:g} s without one:")
@@ -256,6 +397,9 @@ def main():
               f"{c['source_idea'][:70]} | {'yes' if c['recommended'] else ''} |")
     print(f"\nwith the recommended set: {len(left)} stretch(es) > {gap_s:g} s left"
           + "".join(f"  [{x:.1f}-{y:.1f}]" for x, y in left))
+    if cover_target > 0:
+        print(f"B-roll and graphics cover {share:.0%} of the clip (target {cover_target:.0%})"
+              + ("" if share >= cover_target else ": short of the target, nothing else fits the style's spacing rules"))
     off = sorted({c["kind"] for c in cands if not c["allowed"]})
     if off:
         print(f"\n(not listed: {', '.join(off)}; the style has them off)")

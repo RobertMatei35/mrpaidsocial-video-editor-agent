@@ -192,6 +192,10 @@ Status values: `todo` · `in_progress` · `blocked` · `done`
     episode inserts.
   - Clips 1–4 are not rebuilt with `podcast@2` yet, so the first acceptance line stays open
     until they are.
+  - 2026-12-13: a visual-first style (`podcast-visual`) makes original material the point of the
+    clip: stock / web-exception / animated-scene / approved-AI B-roll and four diagram kinds, each
+    with a source line in `posting.md` ("original animation", "original diagram", stock licence,
+    web credit and reason). Its first clip is still to be built.
 
 ## T8 — Length by goal
 - priority: 8 · effort: low · status: todo · blocked_by: —

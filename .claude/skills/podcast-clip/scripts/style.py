@@ -192,10 +192,16 @@ SCHEMA = {
         "enabled": F("bool", False, R, "B-roll inserts (plan.inserts): media over the picture on a spoken "
                      "word, captions and the speaker's audio unchanged"),
         "sources": F("list[str]", ["episode", "capture"], R, "allowed insert sources: episode footage, "
-                     "broll-capture stills/recordings, generated clips", ["episode", "capture", "generated"]),
+                     "broll-capture stills/recordings, stock library footage (fetch_broll.py stock: a licence "
+                     "receipt), a specific web clip (fetch_broll.py web: needs a reason, see web_max_*), a local "
+                     "animated scene (render_scene.py), AI-generated clips",
+                     ["episode", "capture", "stock", "web", "scene", "generated"]),
         "generated": F("bool", False, R, "allow generated clips; each also needs an approved cost quote "
                        "in its plan entry (approved_quote)"),
         "max_len_s": F("num", 4.0, R, "longest insert, seconds"),
+        "web_max_len_s": F("num", 3.0, R, "longest web insert (a clip of the exact event/product the speaker names; "
+                           "borrowed footage, so kept short), seconds"),
+        "web_max_per_clip": F("int", 2, R, "most web inserts in one clip; stock and scenes come first"),
         "min_gap_s": F("num", 3.0, R, "shortest gap between two inserts, seconds"),
         "layouts": F("list[str]", ["full"], R, "allowed layouts: full = the whole picture, caption bed kept "
                      "(an upper band was tried and dropped: on a full-height crop the eyes sit ~520 px down, "
@@ -223,9 +229,13 @@ SCHEMA = {
                      "with plan.overlays; render_graphic.py refuses a style with this off"),
         "engine": F("str", "hyperframes", "graphics", "renderer", ["hyperframes"]),
         "kinds": F("list[str]", ["number_card", "quote_card", "headline_card"], "graphics",
-                   "templates this style may use", ["number_card", "quote_card", "headline_card"]),
+                   "templates this style may use: the figure / quote / headline cards, and the diagrams drawn "
+                   "for a clip: compare (A vs B), timeline, steps, flow (cause -> effect)",
+                   ["number_card", "quote_card", "headline_card", "compare_card", "timeline_card", "steps_card",
+                    "flow_card"]),
         "templates": F("str", "", "graphics", "template folder (<dir>/<kind>/index.html), project- or "
-                       "pack-relative; empty = the skill's assets/graphics/"),
+                       "pack-relative; a kind missing there comes from the skill's assets/graphics/; empty = "
+                       "the skill's assets/graphics/"),
         "max_on_screen_s": F("num", 3.5, "graphics", "longest a graphic stays up"),
         "max_takeovers": F("int", 2, f"graphics, {T}", "most takeover graphics (cards + charts) in one clip; the build "
                            "refuses more"),
@@ -247,6 +257,19 @@ SCHEMA = {
                     ["takeover"]),
         "cy": F("int", 820, "charts", "chart block centre y, px"),
         "fade_s": F("num", 0.15, "charts", "takeover fade in from / out to the picture, seconds"),
+    },
+    "planner": {
+        "gap_s": F("num", 5.0, "planner", "longest stretch without a visual change the enhancement planner "
+                   "leaves (plan_enhancements.py --gap overrides)"),
+        "target_cover": F("num", 0.0, "planner", "share of the clip (0-1) the recommended B-roll and graphics "
+                          "should cover; after the gaps are closed the planner keeps adding until it is reached; "
+                          "0 = only close the gaps"),
+        "prefer": F("list[str]", [], "planner", "kinds the planner picks first when several fit, in order; "
+                    "empty = by score only", ["broll", "punch", "number_card", "quote_card", "compare_card",
+                                              "timeline_card", "steps_card", "flow_card", "chart"]),
+        "broll_s": F("num", 2.5, "planner", "planned length of a B-roll insert, seconds (at most broll.max_len_s)"),
+        "takeover_gap_s": F("num", 8.0, "planner", "shortest time between two takeover graphics the planner "
+                            "recommends, seconds"),
     },
     "audio": {
         "loudness_lufs": F("num|null", None, T, "integrated loudness target of the final render (two-pass loudnorm, video "

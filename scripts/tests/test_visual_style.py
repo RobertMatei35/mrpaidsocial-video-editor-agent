@@ -1,0 +1,279 @@
+"""The visual-first podcast style: stock / web / scene B-roll gates, diagram card inputs, scene contract,
+stock search results, and the planner's diagram detection. Offline: no media decoded, no network."""
+import importlib
+import json
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+
+ROOT = Path(__file__).resolve().parents[2]
+PODCAST = ROOT / ".claude/skills/podcast-clip/scripts"
+sys.path.insert(0, str(PODCAST))
+import style as stylelib  # noqa: E402
+import render_graphic as rg  # noqa: E402
+import render_scene as rs  # noqa: E402
+import fetch_broll as fb  # noqa: E402
+
+try:
+    import numpy  # noqa: F401  (build_clip and plan_enhancements import it)
+    HAVE_NUMPY = True
+except ImportError:
+    HAVE_NUMPY = False
+
+EXAMPLE = json.loads((ROOT / ".claude/skills/podcast-clip/assets/style.example.json").read_text(encoding="utf-8"))
+VISUAL = {"broll": {"enabled": True, "sources": ["episode", "capture", "stock", "web", "scene", "generated"],
+                    "generated": True, "max_len_s": 4.5, "min_gap_s": 1.5, "web_max_len_s": 3.0, "web_max_per_clip": 1},
+          "graphics": {"enabled": True, "kinds": ["number_card", "quote_card", "headline_card", "compare_card",
+                                                  "timeline_card", "steps_card", "flow_card"], "max_takeovers": 6},
+          "planner": {"gap_s": 3.5, "target_cover": 0.45, "prefer": ["broll", "timeline_card"]}}
+
+
+def write(path, data):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(data), encoding="utf-8")
+    return path
+
+
+class VisualStyleSchemaTests(unittest.TestCase):
+    def test_visual_style_validates(self):
+        st, warnings = stylelib.validate(stylelib.deep_merge(EXAMPLE, VISUAL))
+        self.assertEqual(warnings, [])
+        self.assertIn("scene", st["broll"]["sources"])
+        self.assertEqual(st["planner"]["takeover_gap_s"], 8.0)  # the default stays
+
+    def test_unknown_source_kind_and_prefer_are_errors(self):
+        for bad in ({"broll": {"sources": ["tiktok"]}}, {"graphics": {"kinds": ["pie_card"]}},
+                    {"planner": {"prefer": ["confetti"]}}):
+            with self.assertRaises(stylelib.StyleError):
+                stylelib.validate(stylelib.deep_merge(EXAMPLE, bad))
+
+
+class DiagramInputTests(unittest.TestCase):
+    def data(self, kind, inp, dur=4.5):
+        return rg.diagram_data(kind, inp, dur, 0.15)
+
+    def test_compare_bars_highlights_the_largest_by_default(self):
+        d = self.data("compare_card", {"items": [{"label": "Renting", "value": 2100}, {"label": "Buying", "value": 3400}],
+                                       "prefix": "$"})
+        self.assertEqual((d["mode"], d["highlight"], d["prefix"]), ("bars", 1, "$"))
+        self.assertEqual(len(d["at"]), 2)
+
+    def test_compare_versus_and_label_highlight(self):
+        d = self.data("compare_card", {"items": ["Index funds", "Stock picking"], "highlight": "stock picking"})
+        self.assertEqual((d["mode"], d["highlight"]), ("versus", 1))
+
+    def test_compare_refuses_mixed_negative_and_bad_highlight(self):
+        for inp in ({"items": [{"label": "A", "value": 1}, {"label": "B"}]},
+                    {"items": [{"label": "A", "value": -1}, {"label": "B", "value": 2}]},
+                    {"items": [{"label": "A"}, {"label": "B"}], "highlight": "C"},
+                    {"items": [{"label": "A"}]}):
+            with self.assertRaises(SystemExit):
+                self.data("compare_card", inp)
+
+    def test_title_key_words(self):
+        d = self.data("steps_card", {"title": "Every *crash* since 2000", "steps": ["a", "b"]})
+        self.assertEqual((d["title"], d["title_key"]), ("Every crash since 2000", [1]))
+        d = self.data("steps_card", {"title": "*Rent or buy*", "steps": ["a", "b"]})
+        self.assertEqual(d["title_key"], [0, 1, 2])
+        d = self.data("steps_card", {"title": "His three rules", "steps": ["a", "b"]})
+        self.assertEqual((d["title"], d["title_key"]), ("His three rules", []))
+        self.assertEqual(self.data("steps_card", {"steps": ["a", "b"]})["title_key"], [])
+        with self.assertRaises(SystemExit):  # unmatched marker
+            self.data("steps_card", {"title": "Every *crash since 2000", "steps": ["a", "b"]})
+        with self.assertRaises(SystemExit):  # the markers do not count, the words still do
+            self.data("steps_card", {"title": "*" + "x" * 49 + "*", "steps": ["a", "b"]})
+
+    def test_text_rules(self):
+        with self.assertRaises(SystemExit):  # em dash
+            self.data("steps_card", {"steps": ["Save — then invest", "Wait"]})
+        with self.assertRaises(SystemExit):  # too long to read in a glance
+            self.data("steps_card", {"steps": ["x" * 49, "Wait"]})
+        with self.assertRaises(SystemExit):  # six steps
+            self.data("steps_card", {"steps": ["a", "b", "c", "d", "e", "f"]})
+
+    def test_timing(self):
+        d = self.data("timeline_card", {"events": [{"when": "2000", "label": "Dot-com"}, {"when": "2008", "label": "GFC"},
+                                                   {"when": "2020", "label": "Covid"}]}, dur=5.0)
+        self.assertEqual(d["at"], sorted(d["at"]))
+        self.assertLessEqual(d["at"][-1], 5.0 - 0.8)
+        with self.assertRaises(SystemExit):  # falling
+            self.data("steps_card", {"steps": ["a", "b"], "at": [1.0, 0.5]})
+        with self.assertRaises(SystemExit):  # the last item needs 0.8 s on screen
+            self.data("steps_card", {"steps": ["a", "b"], "at": [0.5, 4.0]})
+
+    def test_flow(self):
+        d = self.data("flow_card", {"nodes": ["Prices rise", "Raises", "Prices rise again"], "links": ["so", ""], "loop": True})
+        self.assertEqual((d["links"], d["loop"], d["highlight"]), (["so", ""], True, -1))
+        with self.assertRaises(SystemExit):
+            self.data("flow_card", {"nodes": ["A", "B"], "loop": True})
+        with self.assertRaises(SystemExit):
+            self.data("flow_card", {"nodes": ["A", "B", "C"], "links": ["so"]})
+
+    def test_neutral_templates_exist_for_every_kind(self):
+        for kind in stylelib.SCHEMA["graphics"]["kinds"].choices:
+            self.assertTrue((ROOT / ".claude/skills/podcast-clip/assets/graphics" / kind / "index.html").exists(), kind)
+
+
+class SceneContractTests(unittest.TestCase):
+    def test_starter_passes(self):
+        html = (ROOT / ".claude/skills/podcast-clip/assets/scenes/starter/index.html").read_text(encoding="utf-8")
+        self.assertEqual(rs.check_html(html), [])
+
+    def test_remote_assets_and_missing_contract_are_refused(self):
+        ok = '<div data-composition-id="s"></div><script>window.__timelines = {};</script>'
+        self.assertEqual(rs.check_html(ok + '<svg xmlns="http://www.w3.org/2000/svg"></svg>'), [])
+        self.assertTrue(rs.check_html(ok + '<img src="https://example.com/a.png">'))
+        self.assertTrue(rs.check_html(ok + "<style>div{background:url('//cdn.example.com/x.png')}</style>"))
+        self.assertTrue(rs.check_html('<div></div><script>window.__timelines = {};</script>'))
+        self.assertTrue(rs.check_html('<div data-composition-id="s"></div>'))
+
+    def test_scene_vars_carry_the_zones(self):
+        st = stylelib.validate(stylelib.deep_merge(EXAMPLE, VISUAL))[0]
+        v = rs.scene_vars(st, 3.0, {"to": 480})
+        self.assertEqual((v["safe_top"], v["caption_top"], v["to"]), (260, 1000, 480))
+
+
+PEXELS = {"videos": [
+    {"id": 1, "url": "https://www.pexels.com/video/1/", "duration": 12, "user": {"name": "Ana", "url": "u"},
+     "video_files": [{"link": "a-sd", "width": 540, "height": 960, "file_type": "video/mp4"},
+                     {"link": "a-hd", "width": 1080, "height": 1920, "file_type": "video/mp4"},
+                     {"link": "a-4k", "width": 2160, "height": 3840, "file_type": "video/mp4"},
+                     {"link": "a-hls", "width": None, "height": None, "file_type": "video/hls"}]},
+    {"id": 2, "url": "https://www.pexels.com/video/2/", "duration": 20, "user": {"name": "Bo", "url": "u"},
+     "video_files": [{"link": "b-hd", "width": 1920, "height": 1080, "file_type": "video/mp4"}]}]}
+PIXABAY = {"hits": [{"id": 9, "pageURL": "https://pixabay.com/videos/x-9/", "duration": 8, "user": "cy", "user_id": 3,
+                     "videos": {"large": {"url": "c-l", "width": 3840, "height": 2160},
+                                "medium": {"url": "c-m", "width": 1920, "height": 1080}}}]}
+
+
+class StockFetchTests(unittest.TestCase):
+    def test_picks_the_smallest_sharp_file(self):
+        c = fb.normalize_pexels(PEXELS)[0]
+        r, sharp = fb.pick_rendition(c["renditions"])
+        self.assertEqual((r["url"], sharp), ("a-hd", True))  # not the 4K, not the HLS entry
+
+    def test_a_landscape_hd_file_is_soft_at_9x16_and_4k_is_sharp(self):
+        self.assertEqual(fb.pick_rendition(fb.normalize_pexels(PEXELS)[1]["renditions"])[1], False)
+        r, sharp = fb.pick_rendition(fb.normalize_pixabay(PIXABAY)[0]["renditions"])
+        self.assertEqual((r["url"], sharp), ("c-l", True))
+
+    def test_rank_and_receipt(self):
+        ranked = fb.rank(fb.normalize_pexels(PEXELS) + fb.normalize_pixabay(PIXABAY), min_s=3)
+        self.assertEqual([c["id"] for c in ranked], ["1", "9", "2"])  # sharp portrait, sharp landscape, soft
+        rec = fb.stock_receipt(ranked[0], "city at night", "pexels-1.mp4")
+        self.assertEqual((rec["source"], rec["license"], rec["credit"], rec["source_url"]),
+                         ("stock", "Pexels License", "Ana / Pexels", "https://www.pexels.com/video/1/"))
+
+    def test_env_key_skips_empty_values(self):
+        with tempfile.TemporaryDirectory() as a, tempfile.TemporaryDirectory() as b:
+            (Path(a) / ".env").write_text("VEA_UNITTEST_KEY=\n", encoding="utf-8")  # empty: keep looking
+            (Path(b) / ".env").write_text('export VEA_UNITTEST_KEY="k-123"\n', encoding="utf-8")
+            self.assertEqual(fb.env_key("VEA_UNITTEST_KEY", [a, b]), "k-123")
+            self.assertIsNone(fb.env_key("VEA_UNITTEST_MISSING", [a, b]))
+
+
+@unittest.skipUnless(HAVE_NUMPY, "numpy is not installed (build_clip imports it)")
+class InsertGateTests(unittest.TestCase):
+    def setUp(self):
+        self.bc = importlib.import_module("build_clip")
+        self.tmp = tempfile.TemporaryDirectory(prefix="visual inserts ")
+        self.root = Path(self.tmp.name)
+        self.bc.ROOT, self.bc.FPS, self.bc.OUT_W, self.bc.OUT_H = self.root, 30, 1080, 1920
+        self.bc.ST = stylelib.validate(stylelib.deep_merge(EXAMPLE, VISUAL))[0]
+        self.pieces = [{"kind": "body", "p0": 10.0, "offset": 0.0}]
+        self.said = [(12.0, "houses"), (20.0, "Lehman"), (28.0, "spiral"), (36.0, "money")]
+        for f in ("broll/stock/a/pexels-1.mp4", "broll/web/b/web-b.mp4", "scenes/s.mp4", "broll/x.mp4"):
+            (self.root / f).parent.mkdir(parents=True, exist_ok=True)
+            (self.root / f).write_bytes(b"")
+        write(self.root / "broll/stock/a/pexels-1.mp4.json", {"source": "stock", "source_url": "https://p/1",
+                                                              "credit": "Ana / Pexels", "license": "Pexels License",
+                                                              "retrieved": "2026-12-13"})
+        write(self.root / "broll/web/b/web-b.mp4.json", {"source": "web", "source_url": "https://y/b", "credit": "News (Youtube)",
+                                                         "why": "the bank's collapse the speaker names"})
+        write(self.root / "scenes/s.mp4.json", {"scene": "s", "brief": "a spiral of prices"})
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def place(self, inserts):
+        return self.bc.plan_inserts(None, {"inserts": inserts}, self.said, self.pieces)
+
+    def test_receipts_fill_stock_web_and_scene(self):
+        out = self.place([{"source": "stock", "media": "broll/stock/a/pexels-1.mp4", "word": "houses", "duration": 3},
+                          {"source": "web", "media": "broll/web/b/web-b.mp4", "word": "Lehman", "duration": 2.5},
+                          {"source": "scene", "media": "scenes/s.mp4", "word": "spiral", "duration": 3}])
+        self.assertEqual(out[0]["license"], "Pexels License")
+        self.assertEqual(out[1]["why"], "the bank's collapse the speaker names")
+        self.assertEqual(out[2]["brief"], "a spiral of prices")
+
+    def test_refusals(self):
+        cases = [
+            {"source": "stock", "media": "broll/x.mp4", "source_url": "https://p", "word": "houses", "duration": 3},  # no licence
+            {"source": "stock", "media": "broll/web/b/web-b.mp4", "word": "houses", "duration": 3},  # web footage called stock
+            {"source": "web", "media": "broll/x.mp4", "source_url": "https://y", "credit": "c", "word": "Lehman",
+             "duration": 2},  # no why
+            {"source": "web", "media": "broll/web/b/web-b.mp4", "word": "Lehman", "duration": 3.5},  # longer than web_max_len_s
+            {"source": "scene", "media": "broll/x.mp4", "word": "spiral", "duration": 3},  # not a render_scene.py render
+        ]
+        for c in cases:
+            with self.assertRaises(SystemExit, msg=str(c)):
+                self.place([c])
+        with self.assertRaises(SystemExit) as e:  # one web clip per clip in this style
+            self.place([{"source": "web", "media": "broll/web/b/web-b.mp4", "word": "Lehman", "duration": 2},
+                        {"source": "web", "media": "broll/web/b/web-b.mp4", "word": "money", "duration": 2}])
+        self.assertIn("web_max_per_clip", str(e.exception))
+
+    def test_posting_lines(self):
+        out = self.place([{"source": "stock", "media": "broll/stock/a/pexels-1.mp4", "word": "houses", "duration": 3},
+                          {"source": "web", "media": "broll/web/b/web-b.mp4", "word": "Lehman", "duration": 2.5},
+                          {"source": "scene", "media": "scenes/s.mp4", "word": "spiral", "duration": 3}])
+        clip = self.root / "clip01"
+        self.bc.record_sources(clip, {}, out)
+        text = (self.root / "posting.md").read_text(encoding="utf-8")
+        self.assertIn("(stock): Ana / Pexels, Pexels License https://p/1 (retrieved 2026-12-13)", text)
+        self.assertIn("(web clip): News (Youtube) https://y/b (shows the bank's collapse the speaker names;", text)
+        self.assertIn("(original animation, made for this clip): a spiral of prices", text)
+
+
+@unittest.skipUnless(HAVE_NUMPY, "numpy is not installed (plan_enhancements imports build_clip)")
+class PlannerDetectionTests(unittest.TestCase):
+    def setUp(self):
+        self.pe = importlib.import_module("plan_enhancements")
+
+    @staticmethod
+    def said(text, t0=10.0, step=0.4):
+        return [(round(t0 + i * step, 2), w) for i, w in enumerate(text.split())]
+
+    def kinds(self, text):
+        return {c[0]: c for c in self.pe.diagram_candidates(self.said(text))}
+
+    def test_timeline(self):
+        c = self.kinds("We had the crash in 2000. Then 2008 came and wiped people out. And in 2020 it was Covid.")
+        self.assertIn("timeline_card", c)
+        events = c["timeline_card"][4]["events"]
+        self.assertEqual([e["when"] for e in events], ["2000", "2008", "2020"])
+
+    def test_compare_bars_when_two_figures(self):
+        c = self.kinds("Renting costs 2100 a month which is less than the 3400 you pay to buy.")
+        self.assertIn("compare_card", c)
+        self.assertEqual([i.get("value") for i in c["compare_card"][4]["items"]], [2100.0, 3400.0])
+
+    def test_steps_need_two_different_ordinals(self):
+        self.assertIn("steps_card", self.kinds("First you save money. Second you invest it. Finally you wait."))
+        self.assertNotIn("steps_card", self.kinds("The first time I saw it. The first time ever."))
+
+    def test_flow_and_loop(self):
+        c = self.kinds("Higher prices lead to bigger raises and that drives prices up again in a vicious cycle.")
+        self.assertIn("flow_card", c)
+        self.assertTrue(c["flow_card"][4]["loop"])
+
+    def test_broll_routes_follow_the_decision(self):
+        sources = ["episode", "capture", "stock", "web", "scene", "generated"]
+        self.assertEqual(self.pe.broll_routes("city skyline", False, sources)[0][:2], ["stock", "scene"])
+        self.assertEqual(self.pe.broll_routes("Lehman Brothers", True, sources)[0][:3], ["capture", "web", "stock"])
+        self.assertEqual(self.pe.broll_routes("city skyline", False, ["episode", "capture"])[0], ["capture", "episode"])
+
+
+if __name__ == "__main__":
+    unittest.main()

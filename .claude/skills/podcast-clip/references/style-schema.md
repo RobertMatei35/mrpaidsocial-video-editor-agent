@@ -42,7 +42,8 @@ built with.
 "read by": `reframe` = the 9:16 reframe pass (`build_clip.py` → `vertical-<version>.mp4`),
 `finish` = the reel-recut pass it drives (title, captions, name tags, pause removal), `graphics` =
 the card renderer (`render_graphic.py` → `graphics/<id>.mov`), `charts` = the chart renderer
-(`render_chart.py` → `charts/<id>.mov`), `reserved` = not built yet, `-` = metadata.
+(`render_chart.py` → `charts/<id>.mov`), `planner` = the enhancement planner (`plan_enhancements.py`;
+it proposes, it never draws), `reserved` = not built yet, `-` = metadata.
 
 | key | type | default | read by | notes |
 |---|---|---|---|---|
@@ -153,9 +154,11 @@ the card renderer (`render_graphic.py` → `graphics/<id>.mov`), `charts` = the 
 | `punch_in.max_hold_s` | num | `3.5` | reframe | longest hold with hold_until "pause" |
 | `punch_in.pause_s` | num | `0.25` | reframe | shortest silence that counts as a pause for hold_until |
 | `broll.enabled` | bool | `false` | reframe | B-roll inserts (plan.inserts): media over the picture on a spoken word, captions and the speaker's audio unchanged |
-| `broll.sources` | list[str] | `["episode", "capture"]` | reframe | allowed insert sources: episode footage, broll-capture stills/recordings, generated clips (items from "episode", "capture", "generated") |
+| `broll.sources` | list[str] | `["episode", "capture"]` | reframe | allowed insert sources: episode footage, broll-capture stills/recordings, stock library footage (fetch_broll.py stock: a licence receipt), a specific web clip (fetch_broll.py web: needs a reason, see web_max_*), a local animated scene (render_scene.py), AI-generated clips (items from "episode", "capture", "stock", "web", "scene", "generated") |
 | `broll.generated` | bool | `false` | reframe | allow generated clips; each also needs an approved cost quote in its plan entry (approved_quote) |
 | `broll.max_len_s` | num | `4.0` | reframe | longest insert, seconds |
+| `broll.web_max_len_s` | num | `3.0` | reframe | longest web insert (a clip of the exact event/product the speaker names; borrowed footage, so kept short), seconds |
+| `broll.web_max_per_clip` | int | `2` | reframe | most web inserts in one clip; stock and scenes come first |
 | `broll.min_gap_s` | num | `3.0` | reframe | shortest gap between two inserts, seconds |
 | `broll.layouts` | list[str] | `["full"]` | reframe | allowed layouts: full = the whole picture, caption bed kept (an upper band was tried and dropped: on a full-height crop the eyes sit ~520 px down, half of that under the app's top UI) (items from "full") |
 | `broll.fit` | str | `"cover"` | reframe | default media fit (plan insert fit overrides) (one of "cover", "contain") |
@@ -168,8 +171,8 @@ the card renderer (`render_graphic.py` → `graphics/<id>.mov`), `charts` = the 
 | `broll.listener_mouth_max` | num | `11.0` | reframe | listener_check.py score above which the listener counts as talking (listening 4-7, pursed lips up to ~10, the listener talking 15-22) |
 | `graphics.enabled` | bool | `false` | graphics | HyperFrames graphic cards (render_graphic.py), placed with plan.overlays; render_graphic.py refuses a style with this off |
 | `graphics.engine` | str | `"hyperframes"` | graphics | renderer (one of "hyperframes") |
-| `graphics.kinds` | list[str] | `["number_card", "quote_card", "headline_card"]` | graphics | templates this style may use (items from "number_card", "quote_card", "headline_card") |
-| `graphics.templates` | str | `""` | graphics | template folder (<dir>/<kind>/index.html), project- or pack-relative; empty = the skill's assets/graphics/ |
+| `graphics.kinds` | list[str] | `["number_card", "quote_card", "headline_card"]` | graphics | templates this style may use: the figure / quote / headline cards, and the diagrams drawn for a clip: compare (A vs B), timeline, steps, flow (cause -> effect) (items from "number_card", "quote_card", "headline_card", "compare_card", "timeline_card", "steps_card", "flow_card") |
+| `graphics.templates` | str | `""` | graphics | template folder (<dir>/<kind>/index.html), project- or pack-relative; a kind missing there comes from the skill's assets/graphics/; empty = the skill's assets/graphics/ |
 | `graphics.max_on_screen_s` | num | `3.5` | graphics | longest a graphic stays up |
 | `graphics.max_takeovers` | int | `2` | graphics, finish | most takeover graphics (cards + charts) in one clip; the build refuses more |
 | `graphics.layout` | str | `"takeover"` | graphics | takeover = the card replaces the picture on the brand dark for its time on screen (captions stay on top, the speaker's audio continues) (one of "takeover") |
@@ -184,6 +187,11 @@ the card renderer (`render_graphic.py` → `graphics/<id>.mov`), `charts` = the 
 | `charts.layout` | str | `"takeover"` | charts | takeover = full frame on the brand dark, like the graphic cards (one of "takeover") |
 | `charts.cy` | int | `820` | charts | chart block centre y, px |
 | `charts.fade_s` | num | `0.15` | charts | takeover fade in from / out to the picture, seconds |
+| `planner.gap_s` | num | `5.0` | planner | longest stretch without a visual change the enhancement planner leaves (plan_enhancements.py --gap overrides) |
+| `planner.target_cover` | num | `0.0` | planner | share of the clip (0-1) the recommended B-roll and graphics should cover; after the gaps are closed the planner keeps adding until it is reached; 0 = only close the gaps |
+| `planner.prefer` | list[str] | `[]` | planner | kinds the planner picks first when several fit, in order; empty = by score only (items from "broll", "punch", "number_card", "quote_card", "compare_card", "timeline_card", "steps_card", "flow_card", "chart") |
+| `planner.broll_s` | num | `2.5` | planner | planned length of a B-roll insert, seconds (at most broll.max_len_s) |
+| `planner.takeover_gap_s` | num | `8.0` | planner | shortest time between two takeover graphics the planner recommends, seconds |
 | `audio.loudness_lufs` | num or null | `null` | finish | integrated loudness target of the final render (two-pass loudnorm, video copied); null = no extra loudness pass |
 | `audio.true_peak_db` | num or null | `null` | finish | true-peak ceiling, dBFS (with loudness_lufs; null = -1) |
 | `audio.music.enabled` | bool | `false` | reserved | music bed |

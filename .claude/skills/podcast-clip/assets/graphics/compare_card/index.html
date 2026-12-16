@@ -1,0 +1,206 @@
+<!doctype html>
+<!-- compare_card (takeover): two or three things side by side on the brand dark.
+     mode "bars" (every item has a value): one row per item, its label, a bar growing to its share of
+     the largest value and the figure counting up at the bar's end; the highlighted item (default: the
+     largest) in the accent, the others muted.
+     mode "versus" (no values): the labels stacked with a VS pill between them.
+     Item i lands at data.at[i] seconds into the card (on the word that says it).
+     Rendered by scripts/render_graphic.py, which checks the input (diagram_data), copies this folder,
+     sets every data-duration, adds gsap.min.js + font.ttf and passes --variables. The layout is
+     measured once the style font has loaded; a block taller than max_h is scaled down around cy. -->
+<html lang="en" data-composition-variables='[
+  {"id":"data","type":"string","label":"Content (JSON from render_graphic.py)","default":"{\"title\":\"Rent vs buy\",\"mode\":\"bars\",\"items\":[{\"label\":\"Renting\",\"value\":2100,\"note\":\"per month\"},{\"label\":\"Buying\",\"value\":3400,\"note\":\"per month\"}],\"prefix\":\"$\",\"suffix\":\"\",\"decimals\":0,\"highlight\":1,\"at\":[0.4,1.4]}"},
+  {"id":"source","type":"string","label":"Source line","default":""},
+  {"id":"duration","type":"number","label":"Seconds on screen","default":4.0},
+  {"id":"fade_s","type":"number","label":"Takeover fade seconds","default":0.15},
+  {"id":"accent","type":"color","label":"Accent","default":"#4DA3FF"},
+  {"id":"text","type":"color","label":"Text","default":"#FFFFFF"},
+  {"id":"muted","type":"color","label":"Muted","default":"#8A8F98"},
+  {"id":"dark","type":"color","label":"Background","default":"#14171C"},
+  {"id":"card_w","type":"number","label":"Content width px","default":720},
+  {"id":"cy","type":"number","label":"Content centre y px","default":800},
+  {"id":"max_h","type":"number","label":"Content max height px","default":1040},
+  {"id":"w_title","type":"number","label":"Heavy weight","default":800},
+  {"id":"w_label","type":"number","label":"Label weight","default":700},
+  {"id":"uppercase","type":"boolean","label":"Uppercase","default":true}
+]'>
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=1080, height=1920" />
+  <script src="gsap.min.js"></script>
+  <style>
+    @font-face { font-family: "StyleFont"; src: url("font.ttf"); font-weight: 100 900; }
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    html, body { width: 1080px; height: 1920px; overflow: hidden; background: transparent; }
+    #root { position: relative; width: 1080px; height: 1920px; font-family: "StyleFont", sans-serif; }
+    #host { position: absolute; left: 0; top: 0; width: 1080px; height: 1920px; }
+    #bg { position: absolute; left: 0; top: 0; width: 1080px; height: 1920px; opacity: 0; }
+    #card { position: absolute; left: 50%; transform-origin: 50% 50%; }
+    .title { text-align: center; letter-spacing: 0.06em; line-height: 1.1; margin-bottom: 64px;  text-wrap: balance; }
+    .title span { white-space: nowrap; }
+    .row { margin-bottom: 48px; }
+    .label { line-height: 1.08;  text-wrap: balance; }
+    .track { display: flex; align-items: center; margin-top: 18px; }
+    .bar { height: 66px; border-radius: 14px; flex: none; transform-origin: 0 50%; transform: scaleX(0); }
+    .val { margin-left: 24px; line-height: 1; white-space: nowrap; font-variant-numeric: tabular-nums; }
+    .note { letter-spacing: 0.03em; line-height: 1.1; margin-top: 14px;  text-wrap: balance; }
+    .item { text-align: center; }
+    .item .label { text-align: center; }
+    .item .note { text-align: center; }
+    .vs { margin: 40px auto; width: 156px; height: 156px; border-radius: 78px; display: flex;
+          align-items: center; justify-content: center; letter-spacing: 0.02em; }
+    .source { text-align: center; letter-spacing: 0.04em; line-height: 1.15; margin-top: 16px; }
+  </style>
+</head>
+<body>
+  <div id="root" data-composition-id="compare-card" data-start="0" data-duration="4" data-width="1080" data-height="1920">
+    <div id="host" class="clip" data-start="0" data-duration="4" data-track-index="0">
+      <div id="bg"></div>
+      <div id="card"></div>
+    </div>
+  </div>
+  <script>
+    (function () {
+      var v = window.__hyperframes.getVariables();
+      var d = JSON.parse(v.data);
+      var D = Number(v.duration), F = Number(v.fade_s), W = Number(v.card_w);
+      var up = function (s) { return v.uppercase ? String(s).toUpperCase() : String(s); };
+      var Q = function (t) { return Math.round(Math.max(0, t) * 1000) / 1000; };
+      function el(tag, cls, parent, text) {
+        var e = document.createElement(tag);
+        if (cls) e.className = cls;
+        if (text !== undefined) e.textContent = text;
+        parent.appendChild(e);
+        return e;
+      }
+      function hide(e) { e.style.opacity = 0; return e; }
+      // shrink a text block until it fits w px in at most `lines` lines; never an ellipsis
+      function fit(e, w, size, min, lines) {
+        e.style.width = w + "px";
+        for (;;) {
+          e.style.fontSize = size + "px";
+          var lh = parseFloat(getComputedStyle(e).lineHeight) || size * 1.15;
+          if ((e.scrollWidth <= w + 1 && e.offsetHeight <= lh * lines + 2) || size <= min) return size;
+          size -= 2;
+        }
+      }
+      function fmt(x) {
+        var s = Number(x).toFixed(d.decimals).split(".");
+        s[0] = s[0].replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+        return d.prefix + s.join(".") + d.suffix;
+      }
+      // rows of one list share one size: the smallest any of them needed
+      function same(els) {
+        var m = Math.min.apply(null, els.map(function (e) { return parseFloat(e.style.fontSize); }));
+        els.forEach(function (e) { e.style.fontSize = m + "px"; });
+      }
+      function build() {
+        var bg = document.getElementById("bg"), card = document.getElementById("card");
+        bg.style.background = v.dark;
+        card.style.width = W + "px";
+        card.style.marginLeft = -W / 2 + "px";
+        var title = null, source = null, parts = [];
+        if (d.title) {
+          title = hide(el("div", "title", card));
+          up(d.title).split(/\s+/).forEach(function (w, i) {  // a span per word: lines break between words, never at a hyphen
+            if (i) title.appendChild(document.createTextNode(" "));
+            el("span", null, title, w);
+          });
+          title.style.color = v.accent; title.style.fontWeight = v.w_title;
+          fit(title, W, 52, 34, 2);
+        }
+        if (d.mode === "bars") {
+          var max = Math.max.apply(null, d.items.map(function (it) { return it.value; }));
+          // the widest figure decides how much room is left for the bars
+          var probe = el("div", "val", card, fmt(max)), vsize = 76;
+          probe.style.fontWeight = v.w_title; probe.style.fontSize = vsize + "px"; probe.style.display = "inline-block";
+          while (probe.offsetWidth > W * 0.42 && vsize > 40) { vsize -= 2; probe.style.fontSize = vsize + "px"; }
+          var valW = Math.max.apply(null, d.items.map(function (it) { probe.textContent = fmt(it.value); return probe.offsetWidth; }));
+          card.removeChild(probe);
+          var trackW = W - valW - 24;
+          d.items.forEach(function (it, i) {
+            var on = d.highlight < 0 || i === d.highlight;
+            var row = el("div", "row", card);
+            var lab = hide(el("div", "label", row, up(it.label)));
+            lab.style.color = v.text; lab.style.fontWeight = v.w_label;
+            fit(lab, W, 54, 32, 2);
+            var track = el("div", "track", row);
+            var bar = el("div", "bar", track);
+            bar.style.width = Math.max(10, Math.round(trackW * it.value / max)) + "px";
+            bar.style.background = on ? v.accent : v.muted;
+            var val = hide(el("div", "val", track, fmt(it.value)));
+            val.style.fontSize = vsize + "px"; val.style.fontWeight = v.w_title;
+            val.style.color = on ? v.accent : v.text;
+            var note = null;
+            if (it.note) {
+              note = hide(el("div", "note", row, up(it.note)));
+              note.style.color = v.muted; note.style.fontWeight = v.w_label;
+              fit(note, W, 32, 24, 1);
+            }
+            parts.push({ lab: lab, bar: bar, val: val, note: note, value: it.value, i: i });
+          });
+          parts[parts.length - 1].lab.parentNode.style.marginBottom = "0px";
+          same(parts.map(function (p) { return p.lab; }));
+          var notes = parts.filter(function (p) { return p.note; }).map(function (p) { return p.note; });
+          if (notes.length) same(notes);
+        } else {
+          d.items.forEach(function (it, i) {
+            if (i > 0) {
+              var vs = hide(el("div", "vs", card, "VS"));
+              vs.style.background = v.accent; vs.style.color = v.dark;
+              vs.style.fontWeight = v.w_title; vs.style.fontSize = "58px";
+              parts.push({ vs: vs, i: i });
+            }
+            var box = hide(el("div", "item", card));
+            var lab = el("div", "label", box, up(it.label));
+            lab.style.color = d.highlight === i ? v.accent : v.text; lab.style.fontWeight = v.w_title;
+            fit(lab, W, 96, 44, 2);
+            if (it.note) {
+              var note = el("div", "note", box, up(it.note));
+              note.style.color = v.muted; note.style.fontWeight = v.w_label;
+              fit(note, W, 36, 24, 2);
+            }
+            parts.push({ box: box, i: i, lab: lab });
+          });
+          same(parts.filter(function (p) { return p.lab; }).map(function (p) { return p.lab; }));
+        }
+        if (v.source) {
+          source = hide(el("div", "source", card, up(v.source)));
+          source.style.color = v.muted; source.style.fontWeight = v.w_label;
+          source.style.marginTop = "56px";
+          fit(source, W, 30, 22, 2);
+        }
+        var h = card.offsetHeight, s = Math.min(1, Number(v.max_h) / h);
+        card.style.top = (Number(v.cy) - h / 2) + "px";
+        card.style.transform = "scale(" + s + ")";
+
+        var tl = gsap.timeline({ paused: true });
+        tl.fromTo(bg, { opacity: 0 }, { opacity: 1, duration: F, ease: "none" }, 0);
+        if (title) tl.fromTo(title, { opacity: 0, y: 16 }, { opacity: 1, y: 0, duration: 0.3, ease: "power2.out" }, Q(F * 0.5));
+        parts.forEach(function (p) {
+          if (p.vs) {
+            tl.fromTo(p.vs, { opacity: 0, scale: 0.5 }, { opacity: 1, scale: 1, duration: 0.3, ease: "back.out(2)" }, Q(d.at[p.i] - 0.12));
+          } else if (p.box) {
+            var dir = p.i % 2 ? 1 : -1;
+            tl.fromTo(p.box, { opacity: 0, x: 60 * dir }, { opacity: 1, x: 0, duration: 0.35, ease: "power3.out" }, Q(d.at[p.i]));
+          } else {
+            var t = d.at[p.i], c = { x: 0 };
+            tl.fromTo(p.lab, { opacity: 0, x: -24 }, { opacity: 1, x: 0, duration: 0.25, ease: "power2.out" }, Q(t));
+            tl.fromTo(p.bar, { scaleX: 0 }, { scaleX: 1, duration: 0.6, ease: "power3.out" }, Q(t + 0.08));
+            tl.fromTo(p.val, { opacity: 0 }, { opacity: 1, duration: 0.15, ease: "none" }, Q(t + 0.08));
+            tl.fromTo(c, { x: 0 }, { x: p.value, duration: 0.6, ease: "power3.out",
+              onUpdate: function () { p.val.textContent = fmt(c.x); } }, Q(t + 0.08));
+            if (p.note) tl.fromTo(p.note, { opacity: 0 }, { opacity: 1, duration: 0.25, ease: "none" }, Q(t + 0.3));
+          }
+        });
+        if (source) tl.fromTo(source, { opacity: 0 }, { opacity: 1, duration: 0.3, ease: "none" }, Q(d.at[d.at.length - 1] + 0.4));
+        tl.to(card, { opacity: 0, duration: 0.2, ease: "power2.in" }, Q(D - F - 0.1));
+        tl.to(bg, { opacity: 0, duration: F, ease: "none" }, Q(D - F));
+        window.__timelines = window.__timelines || {};
+        window.__timelines["compare-card"] = tl;  // registered last, after the font-gated build
+      }
+      document.fonts.load(v.w_title + " 64px StyleFont").then(build, build);
+    })();
+  </script>
+</body>
+</html>

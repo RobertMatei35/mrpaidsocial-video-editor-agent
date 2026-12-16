@@ -1,0 +1,7 @@
+{
+ "id": "starter",
+ "brief": "A house drawn in lines while its price tag climbs from 240K to 480K",
+ "words": "house prices have doubled",
+ "duration": 3.0,
+ "variables": {"from": 240, "to": 480, "prefix": "$", "suffix": "K"}
+}

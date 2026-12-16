@@ -771,12 +771,35 @@ def punch_filter(ps, wp, hp):
 STILL_EXT = {".png", ".jpg", ".jpeg", ".webp"}
 
 
+RECEIPT_FILL = {"source_url": "source_url", "credit": "credit", "license": "license", "why": "why",
+                "captured": "retrieved", "brief": "brief"}
+
+
+def fill_from_receipt(o, media, src):
+    """An insert entry with what its fetch / render receipt (<media>.json, written by fetch_broll.py or
+    render_scene.py) knows filled in: source_url, credit, license, why, captured, brief. A plan value wins.
+    A receipt that says the media came from another source than the plan claims is refused."""
+    r = receipt(media)
+    if not r:
+        return o
+    said = r.get("source") if isinstance(r.get("source"), str) else ("scene" if "scene" in r else None)
+    if said and said != src:
+        raise SystemExit(f"insert {o.get('word', o.get('t'))}: the plan calls {media.name} {src!r} but its receipt "
+                         f"says {said!r}: label borrowed footage for what it is")
+    return dict({k: r[rk] for k, rk in RECEIPT_FILL.items() if r.get(rk)}, **o)
+
+
 def plan_inserts(clip, plan, said, pieces):
     """plan["inserts"] -> B-roll inserts placed on the vertical timeline. Each entry:
-    {word|t, n?, near?, lead?, piece?, duration (s, <= broll.max_len_s), source: episode|capture|generated,
-     layout: full, fit?: cover|contain, src?: [x0, y0, x1, y1] crop of the media (fractions),
-     episode: from {seg, t, rate?}; capture/generated: media (project-relative), media_t?, source_url,
-     credit?, captured?; generated also approved_quote (the cost the user approved)}.
+    {word|t, n?, near?, lead?, piece?, duration (s, <= broll.max_len_s), source, layout: full,
+     fit?: cover|contain, src?: [x0, y0, x1, y1] crop of the media (fractions)}, by source:
+     episode: from {seg, t, rate?};
+     capture: media (project-relative), media_t?, source_url, credit?, captured?;
+     stock: media from fetch_broll.py stock (its receipt gives source_url, credit, license);
+     web: media from fetch_broll.py web, plus why (the event / product the speaker names that it shows);
+          at most broll.web_max_len_s long, at most broll.web_max_per_clip per clip;
+     scene: media from render_scene.py (its receipt is required: an animation made for this clip);
+     generated: media, source_url, approved_quote (the cost the user approved), generator?, prompt?.
     Returns [{..., "vt0", "frames", "box": (x, y, w, h), "kind": episode|still|video, "path"}]."""
     br, ins = ST["broll"], plan.get("inserts", [])
     if not ins:
@@ -790,15 +813,30 @@ def plan_inserts(clip, plan, said, pieces):
         def bad(msg): raise SystemExit(f"{name}: {msg}")
         src = o.get("source")
         if src not in br["sources"]: bad(f"source {src!r} not allowed (style broll.sources = {br['sources']})")
+        if src != "episode" and o.get("media"):
+            o = fill_from_receipt(o, ROOT / o["media"], src)
         if src == "generated":
             if not br["generated"]: bad("generated media needs style broll.generated = true")
             if not o.get("approved_quote"): bad("generated media needs approved_quote: the cost the user approved")
-        if src in ("capture", "generated") and not o.get("source_url"): bad("needs source_url (for posting.md)")
+        if src in ("capture", "generated", "stock", "web") and not o.get("source_url"): bad("needs source_url (for posting.md)")
+        if src == "stock" and not (o.get("credit") and o.get("license")):
+            bad("a stock insert needs credit and license: fetch it with fetch_broll.py stock (its receipt has both)")
+        if src == "web":
+            if not str(o.get("why", "")).strip():
+                bad("a web insert needs why: the event, product or place the speaker names that this footage shows "
+                    "(stock or a scene first; web only by exception)")
+            if not o.get("credit"): bad("a web insert needs credit (who made the footage)")
+        if src == "scene":
+            r = receipt(ROOT / o["media"]) if o.get("media") else None
+            if not r or "scene" not in r:
+                bad("a scene insert must be a render_scene.py render (its receipt <media>.json is missing)")
         layout, fit = o.get("layout", "full"), o.get("fit", br["fit"])
         if layout not in br["layouts"]: bad(f"layout {layout!r} not allowed (style broll.layouts = {br['layouts']})")
         if fit not in ("cover", "contain"): bad(f"fit must be cover or contain, got {fit!r}")
         d = float(o["duration"])
         if d > br["max_len_s"] + 1e-6: bad(f"{d} s is longer than broll.max_len_s = {br['max_len_s']}")
+        if src == "web" and d > br["web_max_len_s"] + 1e-6:
+            bad(f"{d} s of borrowed web footage; the style allows broll.web_max_len_s = {br['web_max_len_s']}")
         t = find_word(said, o, "insert") - float(o.get("lead", 0))
         kind_p = o.get("piece", "body")
         piece = next(p for p in pieces if p["kind"] == kind_p)
@@ -816,6 +854,10 @@ def plan_inserts(clip, plan, said, pieces):
         out.append(dict(o, seg_t=t, vt0=piece["offset"] + t - piece["p0"], frames=frames, box=box, kind=kind,
                         path=path, layout=layout, fit=fit))
     out.sort(key=lambda x: x["vt0"])
+    n_web = sum(x["source"] == "web" for x in out)
+    if n_web > br["web_max_per_clip"]:
+        raise SystemExit(f"{n_web} web inserts; the style allows broll.web_max_per_clip = {br['web_max_per_clip']} "
+                         "(borrowed footage is the exception: use stock or a scene for the rest)")
     for a_, b_ in zip(out, out[1:]):
         gap = b_["vt0"] - (a_["vt0"] + a_["frames"] / FPS)
         if gap < br["min_gap_s"] - 1e-6:
@@ -1428,8 +1470,9 @@ def main():
     # shot or style value), not only when it is missing. Keys read only by the finish stage are left out.
     finish_only = {"overlays", "posting", "emphasis", "corrections", "banner", "banner_end", "tags",
                    "caption_words", "people", "banner_cy"}
-    key = hashlib.sha256(json.dumps([{k: v for k, v in plan.items() if k not in finish_only}, ST, punches, inserts],
-                                    sort_keys=True, default=str).encode()).hexdigest()
+    reframe_style = {k: v for k, v in ST.items() if k != "planner"}  # the planner only proposes; it draws nothing
+    key = hashlib.sha256(json.dumps([{k: v for k, v in plan.items() if k not in finish_only}, reframe_style, punches,
+                                     inserts], sort_keys=True, default=str).encode()).hexdigest()
     key_file = vertical.with_suffix(".key")
     stale = not key_file.exists() or key_file.read_text().strip() != key
     if not vertical.exists() or stale or "--force-reframe" in sys.argv:
@@ -1660,10 +1703,20 @@ def record_sources(clip, plan, inserts, graphics=()):
     for ins in inserts:
         if ins["kind"] == "episode":
             rows.append(f"- `source/{ins['from']['seg']}` @ {ins['from']['t']}s: footage from this episode")
+            continue
+        rel = ins["path"].relative_to(ROOT).as_posix()
+        when = ins.get("captured") or datetime.date.today().isoformat()
+        if ins["source"] == "stock":
+            rows.append(f"- `{rel}` (stock): {ins['credit']}, {ins['license']} {ins['source_url']} (retrieved {when})")
+        elif ins["source"] == "web":
+            rows.append(f"- `{rel}` (web clip): {ins['credit']} {ins['source_url']} (shows {ins['why']}; retrieved {when})")
+        elif ins["source"] == "scene":
+            rows.append(f"- `{rel}` (original animation, made for this clip): {ins.get('brief', '')}".rstrip(": "))
         else:
-            rel = ins["path"].relative_to(ROOT).as_posix()
-            when = ins.get("captured") or datetime.date.today().isoformat()
-            extra = f", generated (approved: {ins['approved_quote']})" if ins["source"] == "generated" else ""
+            extra = ""
+            if ins["source"] == "generated":
+                by = f" with {ins['generator']}" if ins.get("generator") else ""
+                extra = f", generated{by} (approved: {ins['approved_quote']})"
             rows.append(f"- `{rel}`: {ins.get('credit', '')} {ins['source_url']} (captured {when}{extra})".replace(":  ", ": "))
     for o in graphics:
         r = receipt(o["media"]); rel = Path(o["media"]).resolve().relative_to(ROOT).as_posix()
@@ -1673,6 +1726,9 @@ def record_sources(clip, plan, inserts, graphics=()):
                 rows.append(f"- `{rel}` (headline card): {inp['source']} {inp.get('source_url', '')}".rstrip())
             elif inp.get("source"):
                 rows.append(f"- `{rel}` ({r['template'].replace('_', ' ')}): {inp['source']} {inp.get('source_url', '')}".rstrip())
+            elif r["template"] in ("compare_card", "timeline_card", "steps_card", "flow_card"):
+                rows.append(f"- `{rel}` ({r['template'].replace('_', ' ')}): original diagram drawn for this clip "
+                            "from what the speaker says")
             else:
                 rows.append(f"- `{rel}` ({r['template'].replace('_', ' ')}): the speaker's own words in this episode")
         else:  # a chart

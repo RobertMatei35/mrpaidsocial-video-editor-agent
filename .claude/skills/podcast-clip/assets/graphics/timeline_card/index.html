@@ -1,0 +1,165 @@
+<!doctype html>
+<!-- timeline_card (takeover): 2-5 dated events down a line on the brand dark. Each event lands at
+     data.at[i] seconds into the card (on the word that names it): its dot pops, the line grows down
+     to it, its date (accent) and label slide in. The highlighted event (data.highlight) gets a bigger
+     dot and an accent label.
+     Rendered by scripts/render_graphic.py, which checks the input (diagram_data), copies this folder,
+     sets every data-duration, adds gsap.min.js + font.ttf and passes --variables. The layout is
+     measured once the style font has loaded; a block taller than max_h is scaled down around cy. -->
+<html lang="en" data-composition-variables='[
+  {"id":"data","type":"string","label":"Content (JSON from render_graphic.py)","default":"{\"title\":\"Every crash\",\"events\":[{\"when\":\"2000\",\"label\":\"Dot-com bust\"},{\"when\":\"2008\",\"label\":\"Financial crisis\"},{\"when\":\"2020\",\"label\":\"Covid crash\"}],\"highlight\":1,\"at\":[0.4,1.4,2.4]}"},
+  {"id":"source","type":"string","label":"Source line","default":""},
+  {"id":"duration","type":"number","label":"Seconds on screen","default":5.0},
+  {"id":"fade_s","type":"number","label":"Takeover fade seconds","default":0.15},
+  {"id":"accent","type":"color","label":"Accent","default":"#4DA3FF"},
+  {"id":"text","type":"color","label":"Text","default":"#FFFFFF"},
+  {"id":"muted","type":"color","label":"Muted","default":"#8A8F98"},
+  {"id":"dark","type":"color","label":"Background","default":"#14171C"},
+  {"id":"card_w","type":"number","label":"Content width px","default":720},
+  {"id":"cy","type":"number","label":"Content centre y px","default":800},
+  {"id":"max_h","type":"number","label":"Content max height px","default":1040},
+  {"id":"w_title","type":"number","label":"Heavy weight","default":800},
+  {"id":"w_label","type":"number","label":"Label weight","default":700},
+  {"id":"uppercase","type":"boolean","label":"Uppercase","default":true}
+]'>
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=1080, height=1920" />
+  <script src="gsap.min.js"></script>
+  <style>
+    @font-face { font-family: "StyleFont"; src: url("font.ttf"); font-weight: 100 900; }
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    html, body { width: 1080px; height: 1920px; overflow: hidden; background: transparent; }
+    #root { position: relative; width: 1080px; height: 1920px; font-family: "StyleFont", sans-serif; }
+    #host { position: absolute; left: 0; top: 0; width: 1080px; height: 1920px; }
+    #bg { position: absolute; left: 0; top: 0; width: 1080px; height: 1920px; opacity: 0; }
+    #card { position: absolute; left: 50%; transform-origin: 50% 50%; }
+    .title { text-align: center; letter-spacing: 0.06em; line-height: 1.1; margin-bottom: 64px;  text-wrap: balance; }
+    .title span { white-space: nowrap; }
+    #list { position: relative; }
+    #line { position: absolute; width: 8px; border-radius: 4px; height: 0; }
+    .ev { display: flex; align-items: flex-start; margin-bottom: 52px; position: relative; }
+    .ev:last-child { margin-bottom: 0; }
+    .dotcol { width: 96px; flex: none; position: relative; }
+    .dot { position: absolute; border-radius: 50%; }
+    .when { line-height: 1; letter-spacing: 0.01em; }
+    .lab { line-height: 1.1; margin-top: 12px;  text-wrap: balance; }
+    .source { text-align: center; letter-spacing: 0.04em; line-height: 1.15; margin-top: 56px; }
+  </style>
+</head>
+<body>
+  <div id="root" data-composition-id="timeline-card" data-start="0" data-duration="5" data-width="1080" data-height="1920">
+    <div id="host" class="clip" data-start="0" data-duration="5" data-track-index="0">
+      <div id="bg"></div>
+      <div id="card"><div id="list"><div id="line"></div></div></div>
+    </div>
+  </div>
+  <script>
+    (function () {
+      var v = window.__hyperframes.getVariables();
+      var d = JSON.parse(v.data);
+      var D = Number(v.duration), F = Number(v.fade_s), W = Number(v.card_w);
+      var up = function (s) { return v.uppercase ? String(s).toUpperCase() : String(s); };
+      var Q = function (t) { return Math.round(Math.max(0, t) * 1000) / 1000; };
+      function el(tag, cls, parent, text) {
+        var e = document.createElement(tag);
+        if (cls) e.className = cls;
+        if (text !== undefined) e.textContent = text;
+        parent.appendChild(e);
+        return e;
+      }
+      function hide(e) { e.style.opacity = 0; return e; }
+      function fit(e, w, size, min, lines) {
+        e.style.width = w + "px";
+        for (;;) {
+          e.style.fontSize = size + "px";
+          var lh = parseFloat(getComputedStyle(e).lineHeight) || size * 1.15;
+          if ((e.scrollWidth <= w + 1 && e.offsetHeight <= lh * lines + 2) || size <= min) return size;
+          size -= 2;
+        }
+      }
+      // rows of one list share one size: the smallest any of them needed
+      function same(els) {
+        var m = Math.min.apply(null, els.map(function (e) { return parseFloat(e.style.fontSize); }));
+        els.forEach(function (e) { e.style.fontSize = m + "px"; });
+      }
+      function build() {
+        var bg = document.getElementById("bg"), card = document.getElementById("card");
+        var list = document.getElementById("list"), line = document.getElementById("line");
+        bg.style.background = v.dark;
+        card.style.width = W + "px";
+        card.style.marginLeft = -W / 2 + "px";
+        var title = null, source = null;
+        if (d.title) {
+          title = hide(el("div", "title", card));
+          up(d.title).split(/\s+/).forEach(function (w, i) {  // a span per word: lines break between words, never at a hyphen
+            if (i) title.appendChild(document.createTextNode(" "));
+            el("span", null, title, w);
+          });
+          card.insertBefore(title, list);
+          title.style.color = v.accent; title.style.fontWeight = v.w_title;
+          fit(title, W, 52, 34, 2);
+        }
+        var TW = W - 96, rows = [];
+        d.events.forEach(function (e, i) {
+          var hl = i === d.highlight;
+          var row = el("div", "ev", list);
+          var col = el("div", "dotcol", row);
+          var txt = el("div", "txt", row);
+          var when = hide(el("div", "when", txt, up(e.when)));
+          when.style.color = v.accent; when.style.fontWeight = v.w_title;
+          var ws = fit(when, TW, 68, 40, 1);
+          var lab = hide(el("div", "lab", txt, up(e.label)));
+          lab.style.color = hl ? v.accent : v.text; lab.style.fontWeight = v.w_label;
+          fit(lab, TW, 48, 30, 2);
+          var size = hl ? 46 : 34;
+          var dot = el("div", "dot", col);
+          dot.style.width = dot.style.height = size + "px";
+          dot.style.background = hl ? v.accent : v.text;
+          dot.style.left = (48 - size / 2) + "px";
+          dot.style.top = (ws / 2 - size / 2) + "px";  // centred on the date's line
+          if (hl) dot.style.boxShadow = "0 0 0 10px " + v.accent + "40";
+          rows.push({ row: row, dot: dot, when: when, lab: lab, cy: 0, ws: ws });
+        });
+        same(rows.map(function (r) { return r.lab; }));
+        same(rows.map(function (r) { return r.when; }));
+        rows.forEach(function (r) { r.ws = parseFloat(r.when.style.fontSize); r.dot.style.top = (r.ws / 2 - parseFloat(r.dot.style.height) / 2) + "px"; });
+        // dot centres, measured inside the list (before the block is scaled)
+        rows.forEach(function (r) { r.cy = r.row.offsetTop + r.ws / 2; });
+        line.style.left = (48 - 4) + "px";
+        line.style.top = rows[0].cy + "px";
+        line.style.background = v.muted;
+        if (v.source) {
+          source = hide(el("div", "source", card, up(v.source)));
+          source.style.color = v.muted; source.style.fontWeight = v.w_label;
+          fit(source, W, 30, 22, 2);
+        }
+        var h = card.offsetHeight, s = Math.min(1, Number(v.max_h) / h);
+        card.style.top = (Number(v.cy) - h / 2) + "px";
+        card.style.transform = "scale(" + s + ")";
+
+        var tl = gsap.timeline({ paused: true });
+        tl.fromTo(bg, { opacity: 0 }, { opacity: 1, duration: F, ease: "none" }, 0);
+        if (title) tl.fromTo(title, { opacity: 0, y: 16 }, { opacity: 1, y: 0, duration: 0.3, ease: "power2.out" }, Q(F * 0.5));
+        rows.forEach(function (r, i) {
+          var t = d.at[i];
+          if (i > 0) {  // the line reaches this event's dot as it lands. Several tweens of one property: none
+            // may apply its start value when it is created (the last one would win on frame 0)
+            tl.fromTo(line, { height: rows[i - 1].cy - rows[0].cy }, { height: r.cy - rows[0].cy, duration: 0.3,
+              ease: "power2.inOut", immediateRender: false }, Q(t - 0.25));
+          }
+          tl.fromTo(r.dot, { scale: 0 }, { scale: 1, duration: 0.3, ease: "back.out(2.2)" }, Q(t));
+          tl.fromTo(r.when, { opacity: 0, x: 30 }, { opacity: 1, x: 0, duration: 0.3, ease: "power3.out" }, Q(t + 0.04));
+          tl.fromTo(r.lab, { opacity: 0, x: 30 }, { opacity: 1, x: 0, duration: 0.3, ease: "power3.out" }, Q(t + 0.12));
+        });
+        if (source) tl.fromTo(source, { opacity: 0 }, { opacity: 1, duration: 0.3, ease: "none" }, Q(d.at[d.at.length - 1] + 0.4));
+        tl.to(card, { opacity: 0, duration: 0.2, ease: "power2.in" }, Q(D - F - 0.1));
+        tl.to(bg, { opacity: 0, duration: F, ease: "none" }, Q(D - F));
+        window.__timelines = window.__timelines || {};
+        window.__timelines["timeline-card"] = tl;  // registered last, after the font-gated build
+      }
+      document.fonts.load(v.w_title + " 64px StyleFont").then(build, build);
+    })();
+  </script>
+</body>
+</html>

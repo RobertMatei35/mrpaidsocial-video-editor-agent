@@ -6,9 +6,13 @@ description: >-
   source's own graphics shown in a wide window or panels, a spoken cold-open hook under a bold
   title, verbatim word-synced karaoke captions, speaker name tags, gentle pause removal and a
   held ending, all from one plan.json per clip and rendered deterministically on top of
-  reel-recut. Use for "clip this podcast", "make shorts / reels from this interview", "cut
-  moment N of the episode into a vertical clip", "reframe this 16:9 interview to 9:16", or a
-  revision round on such a clip (move a crop, change the hook, add a name tag, show a chart).
+  reel-recut. A visual-first style (podcast-visual) carries the picture with full-screen B-roll
+  (stock footage, a specific web clip by exception, locally animated scenes, approved AI
+  video) and diagrams drawn for the clip (compare, timeline, steps, flow). Use for "clip this
+  podcast", "make shorts / reels from this interview", "cut moment N of the episode into a
+  vertical clip", "reframe this 16:9 interview to 9:16", "more B-roll / graphics / original
+  visuals on this clip", or a revision round on such a clip (move a crop, change the hook, add a
+  name tag, show a chart).
   Not for vertical talking-head reels (reel-recut), branded motion-graphics ads
   (branded-ad-edit), or event recaps (recap-video).
 ---
@@ -33,7 +37,9 @@ ffmpeg/ffprobe, Python 3 with numpy, Pillow and `opencv-python-headless`, the Yu
 `%LOCALAPPDATA%/opencv-models/` on Windows, `~/.cache/opencv-models/` elsewhere), whisper.cpp
 (`WHISPER_CLI` / `WHISPER_MODEL`) and yt-dlp for the download. Graphic cards also need Node 20+
 and the HyperFrames lane (`bash scripts/setup.sh --lane hyperframes`); charts and the style font's
-static weights need matplotlib and fontTools (SETUP.md § 7b). No paid API. Everything is local.
+static weights need matplotlib and fontTools (SETUP.md § 7b). No paid API. Everything is local,
+except stock B-roll (free Pexels / Pixabay API keys, SETUP.md § 10d) and AI video, which spends
+credits only on a quote the user approved (see "Visual-first clips").
 
 ## Project layout
 
@@ -47,6 +53,9 @@ static weights need matplotlib and fontTools (SETUP.md § 7b). No paid API. Ever
   clipNN/words.json           whisper.cpp word JSON of audio16.wav (segment seconds)
   clipNN/faces.json           track_faces.py output
   clipNN/post_kit.json        the post text (TikTok caption, YouTube title + description) and its check
+  broll/stock/<beat>/         fetch_broll.py stock: candidates + receipts + sheet.png; broll/web/<beat>/ the web exception
+  scenes/<id>/ + <id>.mp4     render_scene.py: a scene's source folder and its render (+ receipt)
+  graphics/  charts/          render_graphic.py cards and diagrams, render_chart.py charts (+ receipts)
   renders/<slug>-<version>.mp4    deliverables (never overwritten: bump `version`)
   review/  _qa/  covers/  posting.md
 ```
@@ -130,7 +139,7 @@ fractions of the 16:9 source.
 | `offset` | measured episode − segment offset, overriding the fitted one; `local_timing: true` opts into per-event correction (measured worse) |
 | `caption_words` | project-relative episode word list (default `source/auto-words.json`) |
 | `punch` `[{word\|t, n?, near?, scale?, piece?}]` | punch-ins by hand (style `punch_in` must be enabled); without the key, the style's automatic proposal. `[]` = none. See "Punch-ins and overlays" |
-| `inserts` `[{word\|t, duration, source, from\|media, src?, fit?, source_url, …}]` | B-roll over the picture on a spoken word (style `broll` must be enabled). See "B-roll inserts" |
+| `inserts` `[{word\|t, duration, source, from\|media, src?, fit?, source_url, …}]` | B-roll over the picture on a spoken word (style `broll` must be enabled): `episode`, `capture`, `stock`, `web`, `scene`, `generated`. See "B-roll inserts" and "Visual-first clips" |
 | `posting` | the posting kit inserts write their source lines and `post_kit.py` the post text into (default `posting.md`) |
 | `overlays` `[{media, word\|t, n?, near?, lead?, piece?, duration, fade, x, y, scale}]` | graphics over the finished clip: a PNG or a video with alpha (project-relative path) placed at a spoken word. `duration` = output seconds (a video defaults to its own length); a `render_graphic.py` card takes `fade: 0`. See "Graphic cards" |
 
@@ -206,8 +215,20 @@ audio is never used, and the render's audio stays bit-identical to a build witho
   - `episode`: `from: {seg, t, rate?}`, other footage of the same episode (the `panels[].from` shape).
   - `capture`: `media` (a project-relative still or recording from `broll-capture`) plus `source_url`,
     `credit`, `captured`. A still gets a slow push (`broll.still_push`, 4 %) so it never sits frozen.
+  - `stock`: a stock library clip from `fetch_broll.py stock` (Pexels / Pixabay). Its receipt
+    (`<media>.json`) gives `source_url`, `credit` and `license`; the build refuses a stock insert
+    without them.
+  - `web`: one section of a specific web video from `fetch_broll.py web`, the exception for the
+    exact event, product or place the speaker names. Needs `why` (what it shows), at most
+    `broll.web_max_len_s` long and `broll.web_max_per_clip` per clip.
+  - `scene`: an animation rendered for this clip by `render_scene.py`; the build refuses a scene
+    without its render receipt.
   - `generated`: like capture, only when the style sets `broll.generated` AND the entry carries
-    `approved_quote`: the cost the user said yes to. The builder never generates anything itself.
+    `approved_quote`: the cost the user said yes to (plus `generator` and `prompt` for the record).
+    The builder never generates anything itself.
+  - A receipt next to the media fills the entry's missing `source_url`, `credit`, `license`, `why`,
+    `captured` and `brief`; a plan value wins. A receipt that names another source than the plan
+    (web footage entered as `stock`) stops the build.
 - **Layout:** `full` only: the media fills the picture (`cover`), or sits as a box on the dark
   above the captions (`contain`, `broll.contain_w` / `contain_cy`). The caption bed is drawn back
   over it, so captions stay legible. An "upper band above the eyeline" layout was tried and
@@ -277,7 +298,11 @@ captured headline with its source) rendered once per clip as a transparent ProRe
 
 ```
 python scripts/render_graphic.py number_card|quote_card|headline_card <input.json> <style> --project <dir>
+python scripts/render_graphic.py compare_card|timeline_card|steps_card|flow_card <input.json> <style> --project <dir>
 ```
+
+The four diagrams (`compare_card`, `timeline_card`, `steps_card`, `flow_card`) are drawn for the clip
+from what the speaker says; see "Visual-first clips" for their inputs.
 
 - **Input** (`<input.json>`; `id` names the output, default the file's stem): `number_card`
   `{value (a number), decimals?, prefix?, suffix?, label, count_s?}`; `quote_card` `{text (2–20 words,
@@ -358,14 +383,19 @@ nothing:
 - It writes `<clip>/enhance.json` and prints a table.
 - It builds the visual-change timeline the plan already has: source camera cuts, the hook join,
   name tags, plan overlays and inserts, and the style's automatic punch-ins. It flags every
-  stretch longer than `--gap` with no visual change.
-- Candidates: punch-ins, B-roll phrases with search terms, number cards (spoken figures), quote
-  cards (whole sentences of 5–20 words that don't open by pointing back, such as "that", "so" or
-  "they"; you still judge whether each one makes sense alone and says something), and charts
-  (figures next to a measured quantity).
+  stretch longer than the style's `planner.gap_s` (default 5 s; `--gap` overrides) with no visual
+  change.
+- Candidates: punch-ins, B-roll phrases with their source routes in the style's order (stock search
+  terms first; capture / web only for a named thing; a scene; generated last), number cards (spoken
+  figures), quote cards (whole sentences of 5–20 words that don't open by pointing back, such as
+  "that", "so" or "they"; you still judge whether each one makes sense alone and says something),
+  diagrams (timeline, compare, steps, flow: see "Visual-first clips") and charts (figures next to a
+  measured quantity).
 - It recommends a set that fills the longest stretch first, then recomputes. It stays inside the
   style's rules: never two elements at once, takeovers within `graphics.max_takeovers` and
-  ≥ 8 s apart, and B-roll spaced by `broll.min_gap_s`.
+  `planner.takeover_gap_s` apart (default 8 s), and B-roll spaced by `broll.min_gap_s`. With
+  `planner.prefer` it picks those kinds first; with `planner.target_cover` it keeps adding until
+  that share of the clip is covered (`--cover` overrides) and prints the share it reached.
 
 The phrase picker has no part-of-speech tagger, so curate the table before showing it. Swap
 weak phrases for real sources: a silent listening shot of the other person from the episode, an
@@ -399,6 +429,82 @@ footage, and don't use the same seconds twice.
   listening shots and wide shots. List them all once: the start of each downloaded segment, and the
   footage inside the plans' `cuts`. Then give each clip its own seconds. A side angle of the
   speaker talking is not a cutaway, even when the shot detector calls it "wide".
+
+## Visual-first clips (style `podcast-visual`)
+
+A style whose picture is carried by visuals, not only by the speaker: B-roll that shows what the
+speaker says, diagrams drawn for the clip, and animations made for it. It exists for originality: a
+clip that only reframes someone else's episode reads as a re-upload. The personal style
+`podcast-visual@1` extends `podcast@2` (same captions, hook, flash, grade, punch-ins) and changes only
+what follows. Decisions behind it (2026-12-13): stock first, web by exception; full-screen cutaways
+only (a split screen with the speaker below was offered and not picked); local animated scenes by
+default, AI video only on an approved quote; all four diagram kinds.
+
+**Where B-roll comes from, in this order** (`plan_enhancements.py` lists each beat's routes):
+
+1. **Stock** for anything a camera could film: `python scripts/fetch_broll.py stock "<what the camera
+   sees>" --project <dir> --id <beat>`. Search the picture, not the idea ("trader looking at red
+   screens", not "market crash"). It downloads the best few to `broll/stock/<beat>/` with receipts
+   and writes `sheet.png` (three frames each, cropped 9:16 like the insert). LOOK at the sheet and
+   reject: on-screen text or watermarks, a recognisable brand or logo, the wrong country or era, a
+   stock face that would read as the person being talked about, anything SOFT at 9:16 (the sheet
+   marks it). Pick one, crop with `src` to the element that matters, place it as `source: "stock"`.
+2. **A scene** for what no camera can film (an idea, a number moving, a process): write one with
+   `render_scene.py` ([references/scenes.md](references/scenes.md)). Free, local, original.
+3. **Capture or web, only for a named thing**: the exact event, product, company or place the
+   speaker names, when stock cannot show it. A page or headline is a `capture`
+   (`broll-capture`). Footage of the thing itself is `fetch_broll.py web <url> --start --end --why
+   "<what the speaker names>"`: at most 10 s downloaded, at most `broll.web_max_len_s` (3 s) on
+   screen, `broll.web_max_per_clip` (2) per clip, credited in the posting kit. Borrowed footage can
+   draw a claim; keep it short and keep it rare.
+4. **Episode** footage (a silent listening cutaway) still covers joins and close-up stretches.
+5. **AI video** (`generated`) only for a beat the user approved: describe the shot, quote the cost
+   with `arcads-broll` (needs `ARCADS_API_KEY`) or `openart-broll` (needs the OpenArt connector),
+   wait for a yes, generate, save to `broll/generated/`, and enter `approved_quote` (the cost said
+   yes to), `generator`, `prompt` and `source_url` (the job or asset URL). Never a real person's
+   likeness, never a fake event presented as footage.
+
+**Diagrams** (`render_graphic.py`, takeovers on the brand dark like the cards, counted in
+`graphics.max_takeovers`). Each takes `title?` (key words may be marked `*like this*`: a template
+that draws a two-tone headline sets them apart, the neutral ones show the plain title), `at?`
+(seconds into the card each item appears), `highlight?`, `source?` / `source_url?`, `duration`:
+
+| kind | when the speaker... | input |
+|---|---|---|
+| `compare_card` | sets two or three things against each other ("less than", "versus", "instead of") | `items`: 2-3 x `{label, value?, note?}`; every item valued = bars that grow to scale with the figures counting up (the largest highlighted), none valued = the labels stacked with a VS between; `prefix`, `suffix`, `decimals` |
+| `timeline_card` | walks through dates ("in 2000... 2008... now") | `events`: 2-5 x `{when, label}`; the line grows down to each date as it lands |
+| `steps_card` | lists a process or rules ("first... second... finally") | `steps`: 2-5 lines; `numbered` (default true) |
+| `flow_card` | explains cause and effect ("which leads to", "that drives") | `nodes`: 2-4 boxes, `links`: a word per arrow ("so"), `loop`: a return arrow for a cycle (3+ nodes) |
+
+- Write the card's words, don't paste the sentence: labels up to 40-48 characters, the speaker's
+  claim and no stronger, no em dashes (refused). A figure from outside the episode needs `source`.
+- Time each item to its word: `at[i]` = the word's segment time minus the card's anchor word's
+  time (+ the fade, ~0.15 s). Pause removal can only make the speech arrive earlier; check the frames
+  at each item on the render and nudge `at`.
+- One idea per diagram. If a viewer needs more than the card's time to read it, cut items.
+- Templates: the skill's `assets/graphics/<kind>/` (a style's own `graphics.templates` folder may
+  re-tune any kind; a kind it lacks falls back to the neutral one with the style's colors and font).
+  Colors and font alone do not make a card the channel's: a brand copy re-uses the channel's own
+  shapes (its logo's headline, pills, the bar or mark its other cards carry) and the entrance its
+  other cards make. Render a brand copy beside a card the channel already ships and compare them in
+  one frame.
+- Template craft (pixels showed each): a title's words go in no-wrap spans (`text-wrap: balance`
+  otherwise breaks "WAGE-PRICE" at its hyphen); a pill or round-ended bar grows by `width`, never
+  `scaleX` (a stretched pill squashes its round ends), with its fade kept short and separate from the
+  grow (a long fade reads as a muddy color mid-grow).
+
+**The plan.** Run `plan_enhancements.py`: with this style it aims at no stretch over `planner.gap_s`
+(3.5 s) without a visual change and at `planner.target_cover` (45 %) of the clip under B-roll and
+graphics, preferring kinds in `planner.prefer` (B-roll first). Curate its table (the detectors have
+no grammar: drop "first time" steps and comparisons that are only a figure of speech), write each
+beat's source and what it will show, show the user the table, and only then fetch, render and plan.
+Two inserts stay `broll.min_gap_s` (1.5 s) apart, so the speaker comes back between them.
+
+**Verify on the render**: a frame at the middle of every insert and diagram (captions legible over
+it, nothing in the top 260 px or the button column), the coverage and the longest stretch without a
+change measured from `inserts.json`, the overlay windows and the scene cuts, and every source line
+in the posting kit (stock licence, web credit and reason, "original animation" for scenes, "original
+diagram" for diagrams).
 
 ## The look: styles
 

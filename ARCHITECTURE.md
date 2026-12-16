@@ -21,7 +21,9 @@ every real edit without ever carrying the edit's private details.
                            #   Versioned clip styles (style.py), punch-ins, B-roll inserts, HyperFrames
                            #   cards (render_graphic.py), sourced charts (render_chart.py), and an
                            #   enhancement planner (plan_enhancements.py); join_segs.py joins far-apart
-                           #   spans into one segment (joins hidden under inserts)
+                           #   spans into one segment (joins hidden under inserts). Visual-first clips:
+                           #   fetch_broll.py (stock search + the web exception, receipts), render_scene.py
+                           #   (custom animated B-roll), diagram cards (compare/timeline/steps/flow)
   clip-selection/          # long episode → ranked moments BEFORE podcast-clip: episode map, 20+ candidates,
                            #   hard gates, weighted rubric (references/rubric.md), check.py (verbatim lines,
                            #   clean cut edges, length estimate, ranking, moments.md), already_clipped.py
@@ -105,7 +107,15 @@ SETUP.md                   # every tool + API with a CHECK and a FIX
   inserts, cards, charts), approved by the user, then copied into the plan. Cards are
   HyperFrames compositions rendered to alpha ProRes 4444, and charts are matplotlib frames to
   the same format. Both play as full-screen takeovers with the captions on top, and each one's
-  source line is written into the project's posting kit. Every borrowed listening shot is
+  source line is written into the project's posting kit. A visual-first style (`podcast-visual`)
+  adds diagram cards (compare, timeline, steps, flow: four more HyperFrames templates), B-roll from
+  stock libraries (`fetch_broll.py stock`: Pexels / Pixabay search, the sharpest small file for a
+  9:16 crop, a licence receipt and a contact sheet), one short web section by exception
+  (`fetch_broll.py web`: yt-dlp, a stated reason, capped per clip), and scenes: animations written
+  per beat as HyperFrames compositions and rendered opaque by `render_scene.py`. Every fetched or
+  rendered file carries a receipt (`<media>.json`); the build fills the insert's credit, licence and
+  reason from it, refuses a receipt that names another source than the plan, and writes the posting
+  kit's source lines from it. Every borrowed listening shot is
   measured by `listener_check.py` (YuNet landmarks, lips opening and closing) before the reframe,
   and the build refuses one where the listener is talking (style `broll.listener_check`). The `flash` hook join (`flash.py`) draws a white flash with a light leak over the hook -> body cut
   as a reel-recut overlay on the top layer, and mixes in a synthesized whoosh-into-boom in the loudness pass. The post text (TikTok caption, YouTube
@@ -237,6 +247,10 @@ merges its `extends` chain:
 - a missing key takes its default with a warning;
 - features not built yet (music, SFX) must stay disabled.
 
+Different looks are different style names, not only versions: `podcast@N` is the speaker-led
+clip, `podcast-visual@N` (extends `podcast@2`) the visual-first one. The `planner` section is read
+only by `plan_enhancements.py` and is left out of the vertical's cache key.
+
 Every build writes `style.resolved.json` next to the clip, so a render can be traced to exact
 values. A published version is frozen: rebuilding an old clip with its old version reproduces
 it bit for bit. Styles are looked up in the project's `styles/`, then `VIDEO_STYLES_DIR`, then
@@ -251,6 +265,8 @@ doc`), and a test fails when it falls behind.
   `setup.sh --lane hyperframes` (the first render downloads its own Chrome, ~190 MB).
 - **matplotlib + fontTools** — podcast-clip's sourced charts (`render_chart.py`) and static
   instances of the style's variable font.
+- **Pexels / Pixabay APIs** (free keys, optional) — podcast-clip's stock B-roll search
+  (`fetch_broll.py stock`); the web exception uses yt-dlp.
 - **ffmpeg / ffprobe** — all probing, extraction, cropping, muxing. Python project tools
   accept `FFMPEG` / `FFPROBE` or `FFMPEG_PATH` / `FFPROBE_PATH`, then search PATH and
   Homebrew locations. The QA

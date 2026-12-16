@@ -1262,3 +1262,63 @@ deleted; the first new-episode run's plans now name `podcast@2`. Their delivered
 renders were made with v3's 0.55 s tail, so a rebuild today differs by 0.05 s at the flash.
 Build messages updated (the length warning says longer is for finishing an idea; the
 flash warning suggests at least 0.5 s).
+
+## 2026-12-13 — A visual-first podcast style (podcast-clip)
+
+Asked for: a new podcast clip style for originality, built around B-roll that depicts what the
+guest says (found online), graphs the agent draws, and B-roll the agent makes. The user's calls:
+stock libraries first and a web clip only by exception (the exact event / product / place named);
+full-screen cutaways only (a split screen with the speaker below was offered and not picked);
+local animated scenes by default and AI video only on an approved quote; all four diagram kinds.
+
+- Schema (`style.py`): `broll.sources` gains `stock`, `web`, `scene`; `broll.web_max_len_s` /
+  `web_max_per_clip`; `graphics.kinds` gains `compare_card`, `timeline_card`, `steps_card`,
+  `flow_card`; a new `planner` section (`gap_s`, `target_cover`, `prefer`, `broll_s`,
+  `takeover_gap_s`), read only by the planner and left out of the vertical's cache key. A personal
+  style `podcast-visual@1` extends `podcast@2`.
+- `fetch_broll.py`: `stock` searches Pexels / Pixabay, picks per hit the smallest file that stays
+  sharp after a 9:16 cover crop, downloads the best few with licence receipts and a contact sheet;
+  `web` cuts one section (at most 10 s, `--why` required) with yt-dlp and writes a receipt.
+- `render_scene.py` + `assets/scenes/starter/` + `references/scenes.md`: an animation written per
+  beat as a HyperFrames composition, rendered opaque; refuses remote assets and a missing
+  composition id or timeline; the build refuses a scene insert without its receipt.
+- `render_graphic.py`: the four diagrams (input checks in `diagram_data`: item counts, text length,
+  no em dash, rising `at` times, loop needs 3 nodes); a kind missing from a style's own template
+  folder falls back to the neutral template.
+- `build_clip.py`: gates per source (stock: credit + licence; web: why, length, count; scene:
+  receipt); a receipt fills an entry's missing fields and stops the build when it names another
+  source than the plan; posting-kit lines per source; diagrams listed as original.
+- `plan_enhancements.py`: detects timelines (years), comparisons, steps (ordinals) and cause ->
+  effect (with a loop on cycle words); B-roll routes in the decided order; kind preference and a
+  coverage target.
+- Verified on renders (synthetic inputs, ~30-38 s each): five diagram cards and the starter scene,
+  frames composited with the safe-zone guides; alpha 0 on the first frame, 255 while holding.
+  Found and fixed on the pixels: the timeline's line drawn half-way on frame 0 (several tweens of
+  one property: the last one created applied its start value); a round line cap drew a dot where an
+  undrawn stroke starts (scene, flow arrows); the scene's camera push lifted its price tag into
+  the top UI zone (push origin moved to the subject); rows of one list fitted one by one came out
+  in different sizes (one shared size now, balanced wrapping). Lessons folded into
+  `references/scenes.md`.
+- Tests: `scripts/tests/test_visual_style.py` (24). Suite: 75 tests; only the 3 known Windows
+  failures.
+- Not run: a live stock search (no key set yet), `fetch_broll.py web` against a real URL, AI video
+  (no provider set up), and a clip built with the style (its first clip is the A/B against
+  `podcast@2`).
+
+## 2026-12-16 — Diagram cards in the channel's look (podcast-clip)
+
+The reviewer confirmed the visual-first style's density (6 takeovers, 45 % coverage, 1.5 s of the
+speaker between inserts) and asked for the diagram cards to match the podcast's and the channel's
+look. The existing podcast cards turned out to be the neutral templates with brand colors and font
+passed in, so "matching" meant the channel's shapes and motion, not its colors: brand copies of the
+four diagram templates went into the personal style's template folder (the logo's two-tone headline
+over the number card's accent bar, the logo's pill for VS and the outcome box, round-ended bars, the
+number card's pop). Checked on scratch renders beside a number card; no clip rebuilt.
+
+- `render_graphic.py`: a diagram title may mark its key words `*like this*`; `diagram_data` returns
+  the plain title plus `title_key` (refuses an unmatched marker; length counts the words only).
+  Neutral templates ignore it. Test added (suite: 76, the 3 known Windows failures only).
+- Neutral diagram templates: title words in no-wrap spans.
+- Lessons (pixels showed each; folded into SKILL.md "Diagrams"): `text-wrap: balance` broke
+  "WAGE-PRICE" at its hyphen; a pill bar grown with `scaleX` squashes its round ends (grow `width`);
+  a fade as long as the grow reads as a muddy color mid-grow (keep the fade short and separate).

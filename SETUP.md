@@ -200,6 +200,22 @@ Used only when whisper.cpp is unavailable: the QA engine's transcriber, `hook-sp
 - CHECK: `grep -c "^OPENAI_API_KEY=.\+" .env` → 1 (or accept local whisper only).
 - FIX: key from https://platform.openai.com. Transcription spends API credits.
 
+
+### 10d. Stock B-roll keys (podcast-clip `fetch_broll.py stock`) — free
+
+The visual-first podcast style (`podcast-visual`) takes generic B-roll from free stock libraries:
+Pexels and Pixabay videos (both licences allow reuse in edits; the receipts record the licence).
+One key is enough; with both, each search asks both.
+
+- CHECK: `grep -cE "^(PEXELS|PIXABAY)_API_KEY=.+" .env` → 1 or 2, then a search that downloads
+  nothing: `python .claude/skills/podcast-clip/scripts/fetch_broll.py stock "city at night"
+  --project /tmp/x --id test --dry-run`.
+- FIX: free keys at https://www.pexels.com/api/ and https://pixabay.com/api/docs/ (sign in, copy the
+  key) into `.env` as `PEXELS_API_KEY=` / `PIXABAY_API_KEY=`. No cost; rate limits are generous
+  (Pexels 200 requests an hour, Pixabay 100 a minute).
+- The web exception (`fetch_broll.py web`) needs only yt-dlp, which podcast-clip already uses for
+  the episode download (`winget install yt-dlp.yt-dlp`, `brew install yt-dlp` or `pip install yt-dlp`).
+
 ### 11. pyJianYingDraft venv — capcut-export (work-in-progress)
 
 Only for exporting a finished edit into a CapCut desktop draft.

@@ -1,0 +1,128 @@
+<!doctype html>
+<!-- Starter scene for render_scene.py: copy this folder to <project>/scenes/<id>/, rewrite the
+     drawing for the beat, keep the contract. This one shows a house drawn in lines while its price tag
+     climbs ("house prices doubled"). It demonstrates the motion vocabulary a scene is built from:
+     a slow camera push so the frame never sits still, strokes that draw on, a pop, a count-up and
+     seeded particles. See references/scenes.md.
+
+     Contract (render_scene.py checks the first three):
+     - one root element with data-composition-id and data-duration (the script sets the duration)
+     - one paused GSAP timeline registered on window.__timelines, LAST (after the font-gated build)
+     - only local assets: gsap.min.js and font.ttf are copied in; put any svg/png in this folder
+     - values come from window.__hyperframes.getVariables(): the style's brand colors and weights,
+       w/h, safe_top (the top UI zone) and caption_top (where the caption bed starts), plus the
+       scene.json "variables"
+     - opaque: paint the whole frame (it is a full-screen cutaway); keep the subject between
+       safe_top and caption_top, the captions draw over the bottom -->
+<html lang="en" data-composition-variables='[
+  {"id":"duration","type":"number","label":"Seconds","default":3.0},
+  {"id":"accent","type":"color","label":"Accent","default":"#4DA3FF"},
+  {"id":"text","type":"color","label":"Text","default":"#FFFFFF"},
+  {"id":"muted","type":"color","label":"Muted","default":"#8A8F98"},
+  {"id":"dark","type":"color","label":"Background","default":"#14171C"},
+  {"id":"w","type":"number","label":"Width","default":1080},
+  {"id":"h","type":"number","label":"Height","default":1920},
+  {"id":"safe_top","type":"number","label":"Top UI zone px","default":260},
+  {"id":"caption_top","type":"number","label":"Caption bed starts px","default":1250},
+  {"id":"w_title","type":"number","label":"Heavy weight","default":800},
+  {"id":"w_label","type":"number","label":"Label weight","default":700},
+  {"id":"uppercase","type":"boolean","label":"Uppercase","default":true},
+  {"id":"from","type":"number","label":"Price from","default":240},
+  {"id":"to","type":"number","label":"Price to","default":480},
+  {"id":"prefix","type":"string","label":"Before the price","default":"$"},
+  {"id":"suffix","type":"string","label":"After the price","default":"K"}
+]'>
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=1080, height=1920" />
+  <script src="gsap.min.js"></script>
+  <style>
+    @font-face { font-family: "StyleFont"; src: url("font.ttf"); font-weight: 100 900; }
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    html, body { width: 1080px; height: 1920px; overflow: hidden; }
+    #root { position: relative; width: 1080px; height: 1920px; overflow: hidden; font-family: "StyleFont", sans-serif; }
+    #world { position: absolute; left: 0; top: 0; width: 1080px; height: 1920px; transform-origin: 50% 40%; }
+    #glow { position: absolute; left: 0; top: 0; width: 1080px; height: 1920px; }
+    #art { position: absolute; left: 0; top: 0; }
+    #tag { position: absolute; padding: 18px 40px; border-radius: 60px; line-height: 1; white-space: nowrap;
+           font-variant-numeric: tabular-nums; opacity: 0; }
+  </style>
+</head>
+<body>
+  <div id="root" data-composition-id="scene" data-start="0" data-duration="3" data-width="1080" data-height="1920">
+    <div id="world" class="clip" data-start="0" data-duration="3" data-track-index="0">
+      <div id="glow"></div>
+      <svg id="art" width="1080" height="1920" viewBox="0 0 1080 1920"></svg>
+      <div id="tag"></div>
+    </div>
+  </div>
+  <script>
+    (function () {
+      var v = window.__hyperframes.getVariables();
+      var D = Number(v.duration), SVG = "http://www.w3.org/2000/svg";
+      var Q = function (t) { return Math.round(Math.max(0, t) * 1000) / 1000; };
+      function mulberry32(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; var t = Math.imul(a ^ a >>> 15, 1 | a);
+        t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+      function path(parent, d, color, width) {
+        var p = document.createElementNS(SVG, "path");
+        p.setAttribute("d", d); p.setAttribute("fill", "none"); p.setAttribute("stroke", color);
+        p.setAttribute("stroke-width", width); p.setAttribute("stroke-linecap", "round"); p.setAttribute("stroke-linejoin", "round");
+        parent.appendChild(p);
+        var L = Math.ceil(p.getTotalLength()) + 2;
+        p.style.strokeDasharray = L; p.style.strokeDashoffset = L;
+        p.style.opacity = 0;  // a round cap still draws a dot at the start of an undrawn stroke: show it as it draws
+        return { p: p, L: L };
+      }
+      function build() {
+        var root = document.getElementById("root"), world = document.getElementById("world");
+        var glow = document.getElementById("glow"), art = document.getElementById("art"), tag = document.getElementById("tag");
+        root.style.background = v.dark;
+        // the subject sits in the middle of the free band: under the top UI, above the caption bed
+        var cx = Number(v.w) / 2, cy = (Number(v.safe_top) + Number(v.caption_top)) / 2;
+        world.style.transformOrigin = "50% " + cy + "px";  // the push grows around the subject, not into the UI zone
+        glow.style.background = "radial-gradient(circle at 50% " + (cy / Number(v.h) * 100) + "%, " + v.accent +
+                                "33 0%, transparent 55%)";
+        var s = 300, hy = cy + 80;  // house half-width; the house sits a little low so its tag clears the top UI
+        var walls = path(art, "M" + (cx - s) + " " + (hy - 40) + " V" + (hy + 300) + " H" + (cx + s) + " V" + (hy - 40), v.text, 14);
+        var roof = path(art, "M" + (cx - s - 60) + " " + (hy - 10) + " L" + cx + " " + (hy - 330) + " L" + (cx + s + 60) + " " + (hy - 10), v.accent, 16);
+        var door = path(art, "M" + (cx - 70) + " " + (hy + 300) + " V" + (hy + 130) + " H" + (cx + 70) + " V" + (hy + 300), v.text, 12);
+        // seeded particles rising past the house: same frames every render
+        var rnd = mulberry32(7), dots = [];
+        for (var i = 0; i < 26; i++) {
+          var c = document.createElementNS(SVG, "circle");
+          c.setAttribute("cx", cx - 420 + rnd() * 840); c.setAttribute("cy", hy + 320 - rnd() * 80);
+          c.setAttribute("r", 5 + rnd() * 7); c.setAttribute("fill", v.accent); c.style.opacity = 0;
+          art.appendChild(c); dots.push({ c: c, t: 0.6 + rnd() * (D - 1.4), rise: 260 + rnd() * 380 });
+        }
+        var fmt = function (x) { return v.prefix + Math.round(x) + v.suffix; };
+        tag.textContent = fmt(v.to);
+        tag.style.background = v.accent; tag.style.color = v.dark; tag.style.fontWeight = v.w_title; tag.style.fontSize = "96px";
+        tag.style.left = (cx - tag.offsetWidth / 2) + "px";
+        tag.style.top = Math.max(Number(v.safe_top) + 60, hy - 480 - tag.offsetHeight / 2) + "px";  // + 60: room for the push
+        tag.textContent = fmt(v.from);
+
+        var tl = gsap.timeline({ paused: true });
+        tl.fromTo(world, { scale: 1 }, { scale: 1.06, duration: D, ease: "none" }, 0);  // never a frozen frame
+        function draw(s, t, dur, ease) {
+          tl.set(s.p, { opacity: 1 }, t);
+          tl.fromTo(s.p, { strokeDashoffset: s.L }, { strokeDashoffset: 0, duration: dur, ease: ease }, t);
+        }
+        draw(walls, 0.05, 0.7, "power2.inOut");
+        draw(roof, 0.45, 0.5, "power2.out");
+        draw(door, 0.7, 0.35, "power2.out");
+        tl.fromTo(tag, { opacity: 0, scale: 0.6 }, { opacity: 1, scale: 1, duration: 0.35, ease: "back.out(2)" }, 0.8);
+        var c = { x: Number(v.from) };
+        tl.fromTo(c, { x: Number(v.from) }, { x: Number(v.to), duration: Math.max(0.6, D - 1.6), ease: "power2.inOut",
+          onUpdate: function () { tag.textContent = fmt(c.x); } }, 1.0);
+        dots.forEach(function (d) {
+          tl.fromTo(d.c, { opacity: 0, y: 0 }, { opacity: 0.9, y: -d.rise * 0.3, duration: 0.25, ease: "none" }, Q(d.t));
+          tl.to(d.c, { opacity: 0, y: -d.rise, duration: 0.9, ease: "power1.out" }, Q(d.t + 0.25));
+        });
+        window.__timelines = window.__timelines || {};
+        window.__timelines["scene"] = tl;  // registered last
+      }
+      document.fonts.load(v.w_title + " 96px StyleFont").then(build, build);
+    })();
+  </script>
+</body>
+</html>

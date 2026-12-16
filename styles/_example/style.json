@@ -152,6 +152,8 @@
     ],
     "generated": false,
     "max_len_s": 4.0,
+    "web_max_len_s": 3.0,
+    "web_max_per_clip": 2,
     "min_gap_s": 3.0,
     "layouts": [
       "full"
@@ -193,6 +195,13 @@
     "layout": "takeover",
     "cy": 820,
     "fade_s": 0.15
+  },
+  "planner": {
+    "gap_s": 5.0,
+    "target_cover": 0.0,
+    "prefer": [],
+    "broll_s": 2.5,
+    "takeover_gap_s": 8.0
   },
   "audio": {
     "loudness_lufs": null,

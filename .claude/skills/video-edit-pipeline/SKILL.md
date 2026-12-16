@@ -102,6 +102,9 @@ the shared footage catalog. These receipts add no user approval gates.
      the style has enhancements on, run podcast-clip's planner (`plan_enhancements.py`) and get
      the user's yes on its table before building: punch-ins, B-roll inserts, HyperFrames cards,
      sourced charts. A changed look is a new style version, approved after an A/B render.
+     For a clip carried by visuals (more B-roll, diagrams, original animations) use the
+     `podcast-visual` style: stock B-roll first, a web clip only for a named thing, scenes
+     rendered locally, AI video only on an approved quote (podcast-clip, "Visual-first clips").
    - **multi-take screen + camera + mic recordings** (a product demo read line by line)
      → **arcads-video-edit** (EDL base cut the reviewer locks, then its graphics pass).
    - **event/conference/travel recap with spoken takes and supplied B-roll** →
@@ -317,6 +320,9 @@ draft opens before telling the user it is ready.
 | A versioned clip look (`podcast@N`: grade, captions, hook join, ending, loudness) or a change to one | podcast-clip (`style.py`, styles/) |
 | Visual-change gaps in a podcast clip → proposed punch-ins, inserts, cards, charts | podcast-clip (`plan_enhancements.py`) |
 | Number / quote / headline takeover cards for a podcast clip (HyperFrames, alpha) | podcast-clip (`render_graphic.py`) |
+| Compare / timeline / steps / flow diagrams for a podcast clip | podcast-clip (`render_graphic.py`) |
+| Stock B-roll search, or one short section of a specific web video, with licence / credit receipts | podcast-clip (`fetch_broll.py`) |
+| A custom animated B-roll scene for one spoken beat (local, free) | podcast-clip (`render_scene.py`, references/scenes.md) |
 | A sourced data chart for a podcast clip (refuses without a source) | podcast-clip (`render_chart.py`) |
 | Multi-take screen + camera + mic demo → EDL base cut → motion-graphics pass | arcads-video-edit |
 | Event recap from spoken takes + supplied B-roll, split/full layouts and line-anchored revisions | recap-video |

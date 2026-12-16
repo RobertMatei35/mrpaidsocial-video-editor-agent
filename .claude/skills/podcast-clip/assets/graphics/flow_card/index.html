@@ -1,0 +1,203 @@
+<!doctype html>
+<!-- flow_card (takeover): cause -> effect on the brand dark. 2-4 boxes down the frame joined by
+     arrows that draw on; an optional word beside each arrow (data.links: "so", "then", ...), and with
+     data.loop a return arrow up the right side from the last box to the first (a cycle that feeds
+     itself). Box i lands at data.at[i] seconds into the card (on the word that says it); the arrow
+     into it draws just before. The highlighted box (data.highlight; default the last, the outcome)
+     has an accent border and text.
+     Rendered by scripts/render_graphic.py, which checks the input (diagram_data), copies this folder,
+     sets every data-duration, adds gsap.min.js + font.ttf and passes --variables. The layout is
+     measured once the style font has loaded; a block taller than max_h is scaled down around cy. -->
+<html lang="en" data-composition-variables='[
+  {"id":"data","type":"string","label":"Content (JSON from render_graphic.py)","default":"{\"title\":\"\",\"nodes\":[\"Rates rise\",\"Mortgages cost more\",\"Fewer buyers\",\"Prices fall\"],\"links\":[\"so\",\"so\",\"so\"],\"loop\":false,\"highlight\":-1,\"at\":[0.4,1.3,2.2,3.0]}"},
+  {"id":"source","type":"string","label":"Source line","default":""},
+  {"id":"duration","type":"number","label":"Seconds on screen","default":4.5},
+  {"id":"fade_s","type":"number","label":"Takeover fade seconds","default":0.15},
+  {"id":"accent","type":"color","label":"Accent","default":"#4DA3FF"},
+  {"id":"text","type":"color","label":"Text","default":"#FFFFFF"},
+  {"id":"muted","type":"color","label":"Muted","default":"#8A8F98"},
+  {"id":"dark","type":"color","label":"Background","default":"#14171C"},
+  {"id":"card_w","type":"number","label":"Content width px","default":720},
+  {"id":"cy","type":"number","label":"Content centre y px","default":800},
+  {"id":"max_h","type":"number","label":"Content max height px","default":1040},
+  {"id":"w_title","type":"number","label":"Heavy weight","default":800},
+  {"id":"w_label","type":"number","label":"Label weight","default":700},
+  {"id":"uppercase","type":"boolean","label":"Uppercase","default":true}
+]'>
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=1080, height=1920" />
+  <script src="gsap.min.js"></script>
+  <style>
+    @font-face { font-family: "StyleFont"; src: url("font.ttf"); font-weight: 100 900; }
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    html, body { width: 1080px; height: 1920px; overflow: hidden; background: transparent; }
+    #root { position: relative; width: 1080px; height: 1920px; font-family: "StyleFont", sans-serif; }
+    #host { position: absolute; left: 0; top: 0; width: 1080px; height: 1920px; }
+    #bg { position: absolute; left: 0; top: 0; width: 1080px; height: 1920px; opacity: 0; }
+    #card { position: absolute; left: 50%; transform-origin: 50% 50%; }
+    .title { text-align: center; letter-spacing: 0.06em; line-height: 1.1; margin-bottom: 56px;  text-wrap: balance; }
+    .title span { white-space: nowrap; }
+    #list { position: relative; }
+    #wires { position: absolute; left: 0; top: 0; overflow: visible; }
+    .node { border: 5px solid; border-radius: 26px; padding: 30px 30px; text-align: center; }
+    .ntxt { line-height: 1.1; margin: 0 auto; text-align: center;  text-wrap: balance; }
+    .link { height: 128px; position: relative; }
+    .ltxt { position: absolute; line-height: 1; white-space: nowrap; letter-spacing: 0.04em; }
+    .source { text-align: center; letter-spacing: 0.04em; line-height: 1.15; margin-top: 56px; }
+  </style>
+</head>
+<body>
+  <div id="root" data-composition-id="flow-card" data-start="0" data-duration="4.5" data-width="1080" data-height="1920">
+    <div id="host" class="clip" data-start="0" data-duration="4.5" data-track-index="0">
+      <div id="bg"></div>
+      <div id="card"><div id="list"></div></div>
+    </div>
+  </div>
+  <script>
+    (function () {
+      var v = window.__hyperframes.getVariables();
+      var d = JSON.parse(v.data);
+      var D = Number(v.duration), F = Number(v.fade_s), W = Number(v.card_w);
+      var SVG = "http://www.w3.org/2000/svg";
+      var up = function (s) { return v.uppercase ? String(s).toUpperCase() : String(s); };
+      var Q = function (t) { return Math.round(Math.max(0, t) * 1000) / 1000; };
+      function el(tag, cls, parent, text) {
+        var e = document.createElement(tag);
+        if (cls) e.className = cls;
+        if (text !== undefined) e.textContent = text;
+        parent.appendChild(e);
+        return e;
+      }
+      function hide(e) { e.style.opacity = 0; return e; }
+      function fit(e, w, size, min, lines) {
+        e.style.width = w + "px";
+        for (;;) {
+          e.style.fontSize = size + "px";
+          var lh = parseFloat(getComputedStyle(e).lineHeight) || size * 1.15;
+          if ((e.scrollWidth <= w + 1 && e.offsetHeight <= lh * lines + 2) || size <= min) return size;
+          size -= 2;
+        }
+      }
+      function wire(svg, dpath, color, width) {  // a stroke that draws on (dash offset), hidden until then
+        var p = document.createElementNS(SVG, "path");
+        p.setAttribute("d", dpath);
+        p.setAttribute("fill", "none");
+        p.setAttribute("stroke", color);
+        p.setAttribute("stroke-width", width);
+        p.setAttribute("stroke-linecap", "round");
+        p.setAttribute("stroke-linejoin", "round");
+        svg.appendChild(p);
+        var L = Math.ceil(p.getTotalLength()) + 2;
+        p.style.strokeDasharray = L;
+        p.style.strokeDashoffset = L;
+        p.style.opacity = 0;  // a round cap still draws a dot at the start of an undrawn stroke: show it as it draws
+        return { p: p, L: L };
+      }
+      // rows of one list share one size: the smallest any of them needed
+      function same(els) {
+        var m = Math.min.apply(null, els.map(function (e) { return parseFloat(e.style.fontSize); }));
+        els.forEach(function (e) { e.style.fontSize = m + "px"; });
+      }
+      function build() {
+        var bg = document.getElementById("bg"), card = document.getElementById("card"), list = document.getElementById("list");
+        bg.style.background = v.dark;
+        card.style.width = W + "px";
+        card.style.marginLeft = -W / 2 + "px";
+        var title = null, source = null;
+        if (d.title) {
+          title = hide(el("div", "title", card));
+          up(d.title).split(/\s+/).forEach(function (w, i) {  // a span per word: lines break between words, never at a hyphen
+            if (i) title.appendChild(document.createTextNode(" "));
+            el("span", null, title, w);
+          });
+          card.insertBefore(title, list);
+          title.style.color = v.accent; title.style.fontWeight = v.w_title;
+          fit(title, W, 52, 34, 2);
+        }
+        var hlIdx = d.highlight >= 0 ? d.highlight : d.nodes.length - 1;  // default: the outcome
+        var BW = d.loop ? W - 130 : W, nodes = [], links = [];
+        d.nodes.forEach(function (t, i) {
+          if (i > 0) {
+            var link = el("div", "link", list);
+            link.style.width = BW + "px";
+            var lt = null;
+            if (d.links[i - 1]) {
+              lt = hide(el("div", "ltxt", link, up(d.links[i - 1])));
+              lt.style.color = v.muted; lt.style.fontWeight = v.w_label;
+              lt.style.fontSize = "36px";
+              lt.style.left = (BW / 2 + 40) + "px";
+            }
+            links.push({ link: link, lt: lt });
+          }
+          var hl = i === hlIdx;
+          var box = hide(el("div", "node", list));
+          box.style.width = BW + "px";
+          box.style.borderColor = hl ? v.accent : v.muted;
+          box.style.background = "rgba(255,255,255,0.05)";
+          var txt = el("div", "ntxt", box, up(t));
+          txt.style.color = hl ? v.accent : v.text; txt.style.fontWeight = v.w_title;
+          fit(txt, BW - 70, 54, 30, 2);
+          nodes.push(box);
+        });
+        same(nodes.map(function (b) { return b.firstChild; }));
+        // arrows on one SVG over the list, measured from the laid-out boxes (before the block is scaled)
+        var svg = document.createElementNS(SVG, "svg");
+        svg.setAttribute("id", "wires");
+        svg.setAttribute("width", W); svg.setAttribute("height", list.offsetHeight);
+        list.appendChild(svg);
+        var x = BW / 2;
+        links.forEach(function (k, i) {
+          var y0 = k.link.offsetTop + 16, y1 = k.link.offsetTop + k.link.offsetHeight - 18;
+          k.w = wire(svg, "M" + x + " " + y0 + " L" + x + " " + y1 + " M" + (x - 22) + " " + (y1 - 24) + " L" + x + " " + y1 +
+                     " L" + (x + 22) + " " + (y1 - 24), v.text, 8);
+          if (k.lt) k.lt.style.top = (k.link.offsetHeight / 2 - 18) + "px";
+        });
+        var loop = null;
+        if (d.loop) {
+          var first = nodes[0], last = nodes[nodes.length - 1];
+          var ya = first.offsetTop + first.offsetHeight / 2, yb = last.offsetTop + last.offsetHeight / 2;
+          var xr = BW + 84, xe = BW + 10;
+          loop = wire(svg, "M" + xe + " " + yb + " H" + (xr - 40) + " Q" + xr + " " + yb + " " + xr + " " + (yb - 40) +
+                      " V" + (ya + 40) + " Q" + xr + " " + ya + " " + (xr - 40) + " " + ya + " H" + (xe + 4) +
+                      " M" + (xe + 28) + " " + (ya - 22) + " L" + (xe + 4) + " " + ya + " L" + (xe + 28) + " " + (ya + 22),
+                      v.accent, 8);
+        }
+        if (v.source) {
+          source = hide(el("div", "source", card, up(v.source)));
+          source.style.color = v.muted; source.style.fontWeight = v.w_label;
+          fit(source, W, 30, 22, 2);
+        }
+        var h = card.offsetHeight, s = Math.min(1, Number(v.max_h) / h);
+        card.style.top = (Number(v.cy) - h / 2) + "px";
+        card.style.transform = "scale(" + s + ")";
+
+        var tl = gsap.timeline({ paused: true });
+        tl.fromTo(bg, { opacity: 0 }, { opacity: 1, duration: F, ease: "none" }, 0);
+        if (title) tl.fromTo(title, { opacity: 0, y: 16 }, { opacity: 1, y: 0, duration: 0.3, ease: "power2.out" }, Q(F * 0.5));
+        nodes.forEach(function (box, i) {
+          var t = d.at[i];
+          if (i > 0) {  // the arrow into this box draws just before it lands
+            var k = links[i - 1], t0 = Math.max(d.at[i - 1] + 0.25, t - 0.32);
+            tl.set(k.w.p, { opacity: 1 }, Q(t0));
+            tl.fromTo(k.w.p, { strokeDashoffset: k.w.L }, { strokeDashoffset: 0, duration: 0.3, ease: "power2.inOut" }, Q(t0));
+            if (k.lt) tl.fromTo(k.lt, { opacity: 0 }, { opacity: 1, duration: 0.25, ease: "none" }, Q(t0 + 0.1));
+          }
+          tl.fromTo(box, { opacity: 0, scale: 0.9 }, { opacity: 1, scale: 1, duration: 0.32, ease: "back.out(1.8)" }, Q(t));
+        });
+        if (loop) {
+          var lt0 = Math.min(d.at[d.at.length - 1] + 0.35, D - F - 0.1 - 0.6);
+          tl.set(loop.p, { opacity: 1 }, Q(lt0));
+          tl.fromTo(loop.p, { strokeDashoffset: loop.L }, { strokeDashoffset: 0, duration: 0.6, ease: "power2.inOut" }, Q(lt0));
+        }
+        if (source) tl.fromTo(source, { opacity: 0 }, { opacity: 1, duration: 0.3, ease: "none" }, Q(d.at[d.at.length - 1] + 0.4));
+        tl.to(card, { opacity: 0, duration: 0.2, ease: "power2.in" }, Q(D - F - 0.1));
+        tl.to(bg, { opacity: 0, duration: F, ease: "none" }, Q(D - F));
+        window.__timelines = window.__timelines || {};
+        window.__timelines["flow-card"] = tl;  // registered last, after the font-gated build
+      }
+      document.fonts.load(v.w_title + " 64px StyleFont").then(build, build);
+    })();
+  </script>
+</body>
+</html>
