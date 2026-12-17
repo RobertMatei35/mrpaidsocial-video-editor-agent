@@ -56,7 +56,13 @@ receipt `scenes/<id>.mp4.json`; the build refuses a scene insert without the rec
 - **Count-ups**: tween a plain object and write the number in `onUpdate`.
 - **Particles**: seeded (mulberry32), so every render gives the same frames.
 - Place tweens at absolute seconds; time the main beat to land with the spoken word (the insert
-  starts on its `word`, minus `lead`).
+  starts on its `word`, minus `lead`). Read the times off `print_words.py` for the insert's span and
+  keep every action out of the speaker's long pauses: pause removal shortens a pause under an
+  insert too (style `pacing.min_pause`), so a car that stops or a light that dims inside a 1.2 s pause is cut
+  out of the render with it. Land each action on a word.
+- Rotating or scaling an SVG `<g>` (or any SVG shape): `gsap.set(el, {transformOrigin: "50% 50%"})`
+  first (`"50% 100%"` for a thing standing on a surface). An SVG element's default origin is its
+  bounding box's top-left corner, so a car meant to turn in place swung around its bumper.
 - Several tweens of one property on one element: give the later ones `immediateRender: false`, or
   the last one created sets the first frame (a timeline line drawn half-way on frame 0, seen once).
 
@@ -67,11 +73,15 @@ receipt `scenes/<id>.mp4.json`; the build refuses a scene insert without the rec
 - A claim the speaker did not make, or a figure they did not say (a number in a scene is theirs or
   sourced, like a card's).
 - Decoration: each scene shows the thing being said at that moment.
+- A spoiler: a label that names what the speaker is about to reveal ("it was my neighbor") gives the
+  story's turn away before they say it. Label only what has been said by the scene's last frame.
 
 ## Verify
 
 Look at four frames of the render (start, the main beat, the hold, the last frame) with guides at
 `safe_top`, `caption_top` and the caption line: the first frame has nothing stray on it, the subject
-stays out of the top UI zone through the push, nothing important sits under the caption bed.
+stays out of the top UI zone through the push, nothing important sits under the caption bed, and
+things that meet sit where they belong on the hold frame (a parked car rendered inside the house it
+was meant to stand before).
 `render_scene.py` warns when the middle frame is one flat colour (a scene that rendered blank).
 HyperFrames' lint warning `nested_structure_needs_subcomposition` only affects its Studio view.

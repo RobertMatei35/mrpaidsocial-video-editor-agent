@@ -71,7 +71,11 @@ credits only on a quote the user approved (see "Visual-first clips").
 2. **Download** each moment as a segment with a few seconds of margin:
    `yt-dlp --download-sections "*START-END" -f "bv*+ba" -o source/segNN.mkv <url>`. The section
    starts at a keyframe, not at START, so never assume the segment's zero; the offset is fitted
-   per clip (step 4).
+   per clip (step 4). Probe each file: the picture can start seconds after the sound (5 s seen,
+   past the clip's first word); download that one again with more margin before START. A section
+   download can also fail with `ffmpeg exited with code <large number>` (the log shows HTTP 403 after
+   yt-dlp's signature challenge failed): retry it a few minutes later; if it keeps failing, download
+   the whole video once and cut the segments locally (`ffmpeg -ss START -to END -i full.mkv -c copy`).
 3. **Words.** `yt-dlp --skip-download --write-auto-subs --sub-langs en-orig --sub-format json3 <url>`,
    then `python scripts/yt_words.py <episode>.en-orig.json3 source/auto-words.json`. Per clip:
    `ffmpeg -i source/segNN.mkv -vn -af aresample=async=1:first_pts=0 -ac 1 -ar 16000 clipNN/audio16.wav`
@@ -241,6 +245,16 @@ audio is never used, and the render's audio stays bit-identical to a build witho
   output gap fell under `min_gap_s`, writes `<clip>/inserts.json` (output times), and writes a
   `<!-- broll-sources:<clip> -->` block into the posting kit with one source line per media file.
   The block belongs to the build; edit the plan, not the block.
+- **A sliver of the other camera at a plan cut: widen it before you hide it.** When a plan cut
+  can only end a few frames before a camera cut (the silence is there, the camera cut is not),
+  the frames between show the other person for a blink (the build warns under 0.25 s). First
+  look for silence a little earlier on that side: ending the cut there lets the source's own
+  reaction shot play for ≥ 0.25 s, which reads as a cutaway (one clip: 0.12 s became 0.36 s of
+  the host listening). An `episode` insert over the sliver only works if the shot it borrows
+  passes the listener gate (closed mouth); a host who talks through every shot of the segment
+  has no such window, and the build refuses the insert. A scene or stock insert that starts
+  exactly on the cut's end (`t`, no `lead`) is the last resort. Check the frame after the cut on
+  the render.
 - **A contained insert fills the width and enough of the height (reviewer rule, 2026-12-09).** A
   whole 16:9 wide shot of the room in a box (960 x 540, dark all around) read as small and empty.
   The build refuses a contained insert narrower than the canvas or shorter than
@@ -384,7 +398,9 @@ nothing:
 - It builds the visual-change timeline the plan already has: source camera cuts, the hook join,
   name tags, plan overlays and inserts, and the style's automatic punch-ins. It flags every
   stretch longer than the style's `planner.gap_s` (default 5 s; `--gap` overrides) with no visual
-  change.
+  change. Its times (`vt`) are output seconds after the plan's cuts, before pause removal: the
+  vertical still holds the cut material, and counting it once showed a 44 s cut aside as a 45 s
+  stretch and halved the coverage share. Each cut counts as a jump.
 - Candidates: punch-ins, B-roll phrases with their source routes in the style's order (stock search
   terms first; capture / web only for a named thing; a scene; generated last), number cards (spoken
   figures), quote cards (whole sentences of 5–20 words that don't open by pointing back, such as
@@ -602,6 +618,24 @@ The rule then changes in that version only; older versions keep reproducing thei
   The other edge: a caption word stamped more than 0.2 s before the hook's start is left off
   ("There's" 0.24 s early). Start the hook in the silent dip just before the first word, and
   read `post_kit.py inputs`: its transcript must open with the hook's first word.
+- **A neighbouring sentence's word flickers at a piece edge.** Captions take words from a little
+  before a piece's start and a little after its end (word stamps drift), so the last word of the
+  previous sentence ("true.", stamped 0.15 s before the body's start) ghosted for a frame under
+  the flash, and the next sentence's first word ("No", stamped on the hook's end, its audio after
+  it) closed a cold open as a caption page. The build now leaves off a first word stamped before
+  the start that ends a sentence, and the words from the first one stamped within 0.05 s of the
+  end that follows a sentence end; it prints `captions: left off …`. Read that line: a word it
+  names that IS heard means the edge sits in the wrong place, not the caption.
+- **A hook END in a dip inside the last phrase drops its last word, and nothing warns.** Fast
+  speech has dips between words as deep as a pause (-55 dB for 40 ms): a cold open ended in the dip
+  between "I'm" and "full", and another ran on into an uncaptioned "So" after its last caption word
+  (platform captions leave out such words). The heard check compares only the start, and whisper
+  drops a short last word of an excerpt even when it is there (padding with silence does not always
+  help). Before placing `h1`, count the speech bursts on the 20 ms envelope from the last caption
+  word to the next one and pair them with the words: platform stamps run ~0.1 s early and whisper's
+  token times (transcribed WITH context after the edge) ~0.2 s early; correct both and check they
+  agree. Then simulate the edge (the build fades out from `h1 - 0.02` over 0.12 s) and keep the next
+  word's onset under about -35 dB.
 - **A hook edge in the wrong pause drops spoken words, and the caption checks cannot see it.**
   A question had a pause in its middle ("What's the worst ... advice"); the hook was started in
   that pause, taken for the gap before the question, and the platform's (correct) caption times
@@ -618,6 +652,10 @@ The rule then changes in that version only; older versions keep reproducing thei
   in 0.1 s after the last word. Scan `tile_src.py` before planning (step 4); keep such a graphic
   out of frame with a shorter crop (`crop: [cx, 0, 0.85]` on the shots it spans), and end the
   footage (`hold_until`) before an end screen.
+- **A dark scene reads as black frames to QA.** A scene drawn on the brand's dark background was
+  flagged CRITICAL `black_frames` for its whole length. The build declares every scene insert's
+  output window in the QA manifest's `intentional.blackRegions`; a manifest written by an older
+  build needs a rebuild (or those windows added) before QA.
 - **Platform captions carry sound tags.** `[laughter]` became a caption page and a punch-in
   target. `yt_words.py` now drops bracketed tags; a word list made before that needs plan `drop`
   entries.

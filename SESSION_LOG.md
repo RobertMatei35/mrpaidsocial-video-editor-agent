@@ -1322,3 +1322,28 @@ number card's pop). Checked on scratch renders beside a number card; no clip reb
 - Lessons (pixels showed each; folded into SKILL.md "Diagrams"): `text-wrap: balance` broke
   "WAGE-PRICE" at its hyphen; a pill bar grown with `scaleX` squashes its round ends (grow `width`);
   a fade as long as the grow reads as a muddy color mid-grow (keep the fade short and separate).
+
+## 2026-12-17 — First five clips in podcast-visual@1 (podcast-clip, clip-selection)
+
+Selected 10 moments from a new episode (clip-selection, 33 candidates); the reviewer picked a title
+and cold open for the top five, and asked for B-roll and diagrams only where they add value. Built
+all five with `podcast-visual@1`: nine original scenes (posture cave/rise, 100 W / 30 W bulb, the
+failure path, stage, balance beam, traffic merge, driveways) and two diagram cards (compare, steps);
+no stock B-roll (no Pexels/Pixabay key yet). Delivered on the local canvas; QA 0 critical/high on
+three, two HIGH findings checked as false alarms on the audio.
+
+- `plan_enhancements.py`: the planner's timeline now drops the plan's cuts (`cut_map`); it showed a
+  44 s cut aside as a 45 s stretch with no visual change. Test added.
+- `build_clip.py`: (a) scene inserts are declared as `intentional.blackRegions` in the QA manifest
+  (a scene on the brand dark read as CRITICAL black frames); (b) `edge_words_dropped`: the
+  neighbouring sentence's word at a piece edge is left off the captions ("true." ghosting under the
+  flash, "No" closing a cold open). Tests added (29 in test_visual_style).
+- Found on the renders: two cold opens ended wrongly with no warning: one in the dip between
+  "I'm" and "full" (last word lost), one on an uncaptioned "So" after its last caption word. Both
+  fixed by moving `h1`; the method (burst counting, corrected stamps, a fade simulation) is in
+  SKILL.md Traps. The heard check still compares only the start: an end check is a candidate.
+- A sliver of the other camera at a join: an episode cutaway failed the listener gate (the host
+  talks through every shot of the segment); ending the cut earlier in the silence let the source's
+  own reaction shot play 0.36 s instead. SKILL.md bullet rewritten.
+- Skills touched: podcast-clip (SKILL.md, references/scenes.md, build_clip.py,
+  plan_enhancements.py).

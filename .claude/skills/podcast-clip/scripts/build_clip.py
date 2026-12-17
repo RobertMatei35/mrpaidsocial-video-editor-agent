@@ -1155,6 +1155,30 @@ def silences(wav, noise=None, d=0.1):
     return out
 
 
+SENTENCE_END = re.compile(r"[.?!][\"'”’]?$")
+
+
+def edge_words_dropped(ws, a, b, within=0.05):
+    """Words [{text, start}] a piece from a to b keeps, minus what is said just outside it. The edge
+    tolerances (a - 0.2, b + 0.15) are there for a FIRST word stamped early and a LAST word stamped
+    late; but an edge placed in the dip between two sentences also catches the neighbour sentence's
+    word when it runs straight on: at the end, the next sentence's first word ("zone. No", "forward.
+    And I", "two. Yeah"), stamped within `within` s of the edge after a sentence end; at the start,
+    the previous sentence's last word ("it's true. | And I hope"), stamped before the edge and ending
+    a sentence. Neither is heard, and its caption shows a word nobody says (under the flash, a ghost).
+    An early first word or a late last word belongs to the piece's own sentence, so it stays."""
+    while len(ws) > 1 and ws[0]["start"] < a and SENTENCE_END.search(ws[0]["text"]):
+        print(f"captions: left off {ws[0]['text']!r} at the piece's start ({a:.2f}): the previous sentence's "
+              f"last word, stamped before the edge, is not heard")
+        ws = ws[1:]
+    for i, w in enumerate(ws):
+        if i and w["start"] >= b - within and SENTENCE_END.search(ws[i - 1]["text"]):
+            print(f"captions: left off {' '.join(x['text'] for x in ws[i:])!r} at the piece's end ({b:.2f}): "
+                  f"the next sentence, stamped at the edge, is not heard")
+            return ws[:i]
+    return ws
+
+
 def captions(plan, words, layout_at, sil=(), shift=0.0):
     """Pages of up to captions.max_words words (<= max_chars) with one entry per spoken word (karaoke).
     Times come out relative to plan["range"][0], plus `shift` (the piece's output offset)."""
@@ -1179,9 +1203,10 @@ def captions(plan, words, layout_at, sil=(), shift=0.0):
     # a caption page never spans a plan cut or a join between two moments of the episode
     breaks = sorted([c0 for c0, _ in cuts] + seg_joins(plan))
     def seg_id(t): return sum(1 for c in breaks if t >= c)
-    ws = [dict(w, start=max(w["start"], a)) for w in words
-          if a - 0.2 <= w["start"] < b + 0.15 and not in_cut(w["start"])  # caption-onset jitter
-          and norm(w["text"]) not in FILLERS and w["text"] != ">>"]
+    ws = edge_words_dropped([dict(w) for w in words
+                             if a - 0.2 <= w["start"] < b + 0.15 and not in_cut(w["start"])  # caption-onset jitter
+                             and norm(w["text"]) not in FILLERS and w["text"] != ">>"], a, b)
+    ws = [dict(w, start=max(w["start"], a)) for w in ws]
     limit = b - 0.3  # the clip's last words stay readable even when their timestamp runs late
     for w in reversed(ws):
         if w["start"] <= limit: break
@@ -1764,6 +1789,15 @@ def check_inserts(clip, inserts):
             print(f"warning: after pause removal, inserts at {a_['out'][0]:.2f}s and {b_['out'][0]:.2f}s are "
                   f"{b_['out'][0] - a_['out'][1]:.2f} s apart (< broll.min_gap_s)")
     (clip / "inserts.json").write_text(json.dumps(rows, indent=1), encoding="utf-8")
+    # a scene is painted on the brand dark by contract, and its first second can be a few strokes on
+    # it: declare its output window as a deliberate dark stretch, as the finish does for takeover
+    # cards, so QA's black-frame check does not flag the animation (a path scene read as CRITICAL)
+    dark = [{"start": r["out"][0], "end": r["out"][1]} for r in rows if r["source"] == "scene"]
+    if dark:
+        intent = man.setdefault("intentional", {})
+        have = {(d["start"], d["end"]) for d in intent.get("blackRegions", [])}
+        intent["blackRegions"] = intent.get("blackRegions", []) + [d for d in dark if (d["start"], d["end"]) not in have]
+        (clip / "spec.qa-manifest.json").write_text(json.dumps(man, indent=2), encoding="utf-8")
     for r in rows:
         print(f"insert {r['out'][0]:6.2f}-{r['out'][1]:6.2f}s  {r['layout']:5} {r['source']:8} {r['media']}")
 

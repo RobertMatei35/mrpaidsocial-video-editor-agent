@@ -9,7 +9,8 @@ then writes <clip>/enhance.json and prints a table:
 - the visual-change timeline the plan already has (source camera cuts, the hook join, name tags,
   plan overlays and inserts, the style's automatic punch-ins) and every stretch longer than the gap
   (style planner.gap_s, default 5 s; --gap overrides) with nothing changing on screen;
-- candidates, each with its time (segment seconds, and vertical seconds before pause removal), the
+- candidates, each with its time (segment seconds, and output seconds after the plan's cuts but
+  before pause removal; a cut never reads as a stretch or counts in the coverage share), the
   words, why it was picked and a source idea: punch-ins (the style's own proposal), B-roll phrases
   with their source routes in the style's order (stock search terms first; capture / web only for a
   named event, product or place; a scene to animate; generated last), number cards (spoken figures),
@@ -185,6 +186,20 @@ def sentences(said):
     return out
 
 
+def cut_map(pieces):
+    """The vertical still holds what the plan cuts (the finish removes it with the pauses), so a cut
+    must not read as a long stretch without a change, nor count in the coverage share. Returns the
+    cut windows in vertical seconds, squeeze(v) (vertical s -> output s after the plan's cuts, before
+    pause removal) and in_cut(v)."""
+    removed = sorted((p["offset"] + max(c0, p["p0"]) - p["p0"], p["offset"] + c1 - p["p0"])
+                     for p in pieces for c0, c1 in p["cuts"] if c1 > p["p0"])
+    def squeeze(v):
+        return v - sum(max(0.0, min(v, r1) - r0) for r0, r1 in removed)
+    def in_cut(v):
+        return any(r0 < v < r1 for r0, r1 in removed)
+    return removed, squeeze, in_cut
+
+
 def main():
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
     opts = dict(zip(sys.argv[1:], sys.argv[2:]))
@@ -207,21 +222,25 @@ def main():
     a, b = plan["range"]
     def piece_of(t):
         return body if a - 0.2 <= t <= b + 0.5 else pieces[0]
+    removed, squeeze, in_cut = cut_map(pieces)
     def vt(t):
         p = piece_of(t)
-        return round(p["offset"] + t - p["p0"], 2)
+        return round(squeeze(p["offset"] + t - p["p0"]), 2)
 
-    # -- the visual-change timeline the plan already has (vertical seconds) --
-    events = [(0.0, "start")]
+    # -- the visual-change timeline the plan already has --
+    raw = [(0.0, "start")]
     for p in pieces:
         if p["offset"] > 0:
-            events.append((p["offset"], "hook -> body"))
+            raw.append((p["offset"], "hook -> body"))
         shots = plan.get("hook_shots", plan["shots"]) if p["kind"] == "hook" else plan["shots"]
         for s in shots:
             if p["foot_start"] < s["start"] < p["foot_end"]:
-                events.append((p["offset"] + s["start"] - p["p0"], "camera cut"))
+                raw.append((p["offset"] + s["start"] - p["p0"], "camera cut"))
+    raw += [(r0, "plan cut (jump)") for r0, _ in removed]
     for tg in bc.name_tags(clip, plan, pieces, lambda pc, t: pc["offset"] + t - pc["p0"]):
-        events += [(tg["start"], "name tag in"), (tg["start"] + tg["duration"], "name tag out")]
+        raw += [(tg["start"], "name tag in"), (tg["start"] + tg["duration"], "name tag out")]
+    events = [(round(squeeze(v), 2), k) for v, k in raw if not in_cut(v)]
+    total = squeeze(total)
     for o in plan.get("overlays", []) + plan.get("inserts", []):
         t = bc.find_word(said, o, "overlay")
         events.append((vt(t), "overlay/insert " + str(o.get("word", t))))
@@ -379,13 +398,13 @@ def main():
         c["allowed"] = allowed[c["kind"]]
 
     out = {"clip": clip_name, "style": f"{ST['name']}@{ST['version']}", "total_s": round(total, 2),
-           "note": "times: t = segment s (use in plan.json), vt = vertical s before pause removal",
+           "note": "times: t = segment s (use in plan.json), vt = output s after the plan's cuts, before pause removal",
            "timeline": [{"vt": t, "event": k} for t, k in events],
            "gaps": [{"from": g0, "to": g1, "len": round(g1 - g0, 2)} for g0, g1 in gaps],
            "candidates": cands, "left_after_recommended": [[x, y] for x, y in left],
            "cover": {"target": cover_target, "recommended": round(share, 3)}}
     (clip / "enhance.json").write_text(json.dumps(out, indent=1), encoding="utf-8")
-    print(f"\n{clip_name}: style {out['style']}, {total:.1f} s vertical; {len(events)} visual changes, "
+    print(f"\n{clip_name}: style {out['style']}, {total:.1f} s after the plan's cuts; {len(events)} visual changes, "
           f"{len(gaps)} stretches > {gap_s:g} s without one:")
     for g in out["gaps"]:
         print(f"  {g['from']:6.2f} - {g['to']:6.2f}  ({g['len']:.1f} s)")

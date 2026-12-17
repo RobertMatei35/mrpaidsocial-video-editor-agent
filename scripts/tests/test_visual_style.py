@@ -274,6 +274,51 @@ class PlannerDetectionTests(unittest.TestCase):
         self.assertEqual(self.pe.broll_routes("Lehman Brothers", True, sources)[0][:3], ["capture", "web", "stock"])
         self.assertEqual(self.pe.broll_routes("city skyline", False, ["episode", "capture"])[0], ["capture", "episode"])
 
+    def test_timeline_skips_the_plans_cuts(self):
+        # a 7 s hook, then a body from segment 18 s with a 44 s aside cut out of it (the vertical
+        # still holds the aside; the finish removes it): no 44 s "stretch", no inflated total
+        pieces = [{"kind": "hook", "p0": 97.7, "offset": 0.0, "cuts": []},
+                  {"kind": "body", "p0": 18.0, "offset": 7.5, "cuts": [[31.0, 75.0]]}]
+        removed, squeeze, in_cut = self.pe.cut_map(pieces)
+        self.assertEqual(removed, [(20.5, 64.5)])
+        self.assertAlmostEqual(squeeze(10.0), 10.0)      # before the cut: unchanged
+        self.assertAlmostEqual(squeeze(70.0), 26.0)      # after it: 44 s earlier
+        self.assertAlmostEqual(squeeze(30.0), 20.5)      # inside it: lands on the jump
+        self.assertTrue(in_cut(30.0))
+        self.assertFalse(in_cut(20.5))
+        _, squeeze_head, _ = self.pe.cut_map([{"kind": "body", "p0": 18.0, "offset": 0.0, "cuts": [[10.0, 20.0]]}])
+        self.assertAlmostEqual(squeeze_head(5.0), 3.0)   # a cut starting before the piece counts from p0
+
+
+@unittest.skipUnless(HAVE_NUMPY, "numpy is not installed (build_clip imports it)")
+class EdgeCaptionTests(unittest.TestCase):
+    def setUp(self):
+        self.bc = importlib.import_module("build_clip")
+
+    @staticmethod
+    def ws(*pairs):
+        return [{"text": t, "start": s} for t, s in pairs]
+
+    def test_next_sentence_at_the_edge_is_left_off(self):
+        kept = self.bc.edge_words_dropped(self.ws(("comfort", 41.6), ("zone.", 41.92), ("No", 42.56)), 35.0, 42.56)
+        self.assertEqual([w["text"] for w in kept], ["comfort", "zone."])
+        kept = self.bc.edge_words_dropped(self.ws(("move", 89.36), ('forward."', 89.52), ("And", 89.84), ("I", 90.0)), 80.0, 89.87)
+        self.assertEqual([w["text"] for w in kept], ["move", 'forward."'])
+        kept = self.bc.edge_words_dropped(self.ws(("the", 70.91), ("two.", 71.07), ("Yeah.", 71.23)), 60.0, 71.26)
+        self.assertEqual([w["text"] for w in kept], ["the", "two."])
+
+    def test_previous_sentence_at_the_start_is_left_off(self):
+        kept = self.bc.edge_words_dropped(self.ws(("true.", 18.24), ("And", 18.48), ("I", 18.56), ("hope", 18.72)), 18.39, 30.0)
+        self.assertEqual([w["text"] for w in kept], ["And", "I", "hope"])
+
+    def test_early_first_and_late_last_words_stay(self):
+        # stamped outside the edges but part of the piece's own sentence: the tolerances are there for them
+        kept = self.bc.edge_words_dropped(self.ws(("It's", 45.95), ("necessary.", 47.05)), 46.05, 47.0)
+        self.assertEqual([w["text"] for w in kept], ["It's", "necessary."])
+        # a new sentence well before the edge is spoken and stays
+        kept = self.bc.edge_words_dropped(self.ws(("zone.", 41.92), ("No", 42.2), ("failure", 42.4)), 41.0, 42.9)
+        self.assertEqual(len(kept), 3)
+
 
 if __name__ == "__main__":
     unittest.main()
