@@ -1347,3 +1347,20 @@ three, two HIGH findings checked as false alarms on the audio.
   own reaction shot play 0.36 s instead. SKILL.md bullet rewritten.
 - Skills touched: podcast-clip (SKILL.md, references/scenes.md, build_clip.py,
   plan_enhancements.py).
+
+## 2026-12-19 — Five clips from a second episode in podcast-visual@1 (podcast-clip, video-review-canvas)
+
+Built the top five moments of a new episode with the reviewer's titles and cold opens: 14 original
+scenes and 3 compare cards, no stock B-roll (no Pexels/Pixabay key). Delivered on the local canvas.
+QA 0 critical; one HIGH clipped word judged a false alarm (silence before the cut, Whisper hears it).
+
+- Two builds passed with the picture frozen for the last 10-19 s: the plans left out the camera shots
+  inside a long plan cut. `check_shot_cover` in `build_clip.py` now refuses a shot list with a hole.
+  freezedetect on the top of the picture finds it; a frame sheet alone hid it (the captions changed).
+- Two hand-placed punch-ins that overlapped added their zooms and cropped a head. The build now drops
+  the later one with a warning. Tests added for both rules (35 in test_visual_style).
+- Masked swears (`f*ck`) survive into the captions through `corrections`.
+- A render check that started before the render existed reported nothing wrong: a check script must
+  fail when its input is missing.
+- video-review-canvas: beat names were black on the dark card (a button's default colour); fixed.
+- Skills touched: podcast-clip (SKILL.md, build_clip.py), video-review-canvas (canvas-template.html).

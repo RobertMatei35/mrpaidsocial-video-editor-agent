@@ -136,7 +136,7 @@ fractions of the 16:9 source.
 | `banner_cy`, `banner_end` | title centre y; `banner_end` = output seconds when there is no hook |
 | `safe_width` | max text width in px (≈760 keeps text off the right-hand button column) |
 | `emphasis` `[word, …]` | words drawn bigger, in the accent, for their whole caption page |
-| `corrections` `{heard: right}` | caption fixes (may be two words); `drop` `[{text, near, piece?}]` removes a misheard word (`piece: "hook"` only from the cold open's captions, e.g. the next sentence's first word caught by the 0.15 s onset tolerance); `keep_together` `["phrase"]` keeps a phrase on one page |
+| `corrections` `{heard: right}` | caption fixes (may be two words, or put back a swear the platform's captions leave out, masked: `{"Holy": "Holy f*ck"}`); `drop` `[{text, near, piece?}]` removes a misheard word (`piece: "hook"` only from the cold open's captions, e.g. the next sentence's first word caught by the 0.15 s onset tolerance); `keep_together` `["phrase"]` keeps a phrase on one page |
 | `min_pause` | pauses longer than this shrink to 0.3 s (default 0.6) |
 | `people`, `tags` | `people.<key> = {name, role: [lines], org: [lines]}`; `tags = [{who, at, dur, cy, piece}]`, default: the guest as the body starts |
 | `shades` `[{from, to, y0}]` | an extra dark fade over a burned-in source graphic (prefer showing it, see below) |
@@ -722,6 +722,16 @@ The rule then changes in that version only; older versions keep reproducing thei
   trim). Check a new layout on the render: the audio is bit-identical to the version before it, and
   the frames after the shot match it with no offset (PSNR at a ±1 frame shift).
   Lock the crop (`lock`) when a second, partial face wins the largest-face vote.
+- **A shot left out inside a plan cut freezes the picture, and the sound and captions play on.** Two
+  plans listed only the shots that stay on screen; the vertical still holds the cut material, so the
+  picture ran out early and its last frame was held for 10-19 s. The build passed and one frame sheet
+  was read as fine, because the caption changed in every frame. `shots` covers the whole `range` and
+  `hook` (a cut-out stretch can be one placeholder shot); the build now refuses a hole. On a sheet,
+  compare the pose between neighbouring frames, not only the caption.
+- **Two hand-placed punch-ins that overlap add their zooms.** A punch holds to the speaker's next
+  break, up to `max_hold_s` (3.5 s), so a second one 2-3 s later landed inside the first: 1.24x
+  instead of 1.12x, and the top of the head left the frame. The build now drops the second with a
+  warning. `min_gap_s` is checked only for the automatic proposal; space hand-placed ones by their hold.
 - **The end hold must stop ≥ 0.1 s before the next camera cut**, then freeze; check the hold
   frames, not just the last word. A shade over a source graphic must cover the frozen hold and
   outlast the graphic's own fade-out (~0.7 s) or a ghost shows.

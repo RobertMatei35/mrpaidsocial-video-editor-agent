@@ -644,7 +644,15 @@ def punch_plan(clip, plan, words, propose=False):
                 print(f"warning: punch at {p.get('word', t)} ({t:.2f}s) dropped: {why}"); continue
             out.append({"t": t, "word": p.get("word", ""), "scale": p.get("scale", pi["scale"]),
                         "why": "plan", "piece": p.get("piece"), "hold": hold})
-        return sorted(out, key=lambda c: c["t"])
+        kept = []  # two punches on screen at once would add up (1.12 + 1.12 = 1.24, a cropped head)
+        for c in sorted(out, key=lambda c: c["t"]):
+            on = next((k for k in kept if c["t"] < k["t"] + pi["in_s"] + k["hold"] + pi["out_s"]
+                       and (None in (k["piece"], c["piece"]) or k["piece"] == c["piece"])), None)
+            if on:
+                print(f"warning: punch at {c['word'] or c['t']} ({c['t']:.2f}s) dropped: the punch at "
+                      f"{on['word'] or on['t']} holds until {on['t'] + on['hold']:.2f}s; their zooms would add up"); continue
+            kept.append(c)
+        return kept
     if not pi["auto"] and not propose:
         return []
     loud = word_loudness(clip, said)
@@ -1224,7 +1232,7 @@ def captions(plan, words, layout_at, sil=(), shift=0.0):
         w["end"] = stop
     pages, cur = [], []
     for i, w in enumerate(ws):
-        text = re.sub(r"[^\w'%$ -]", "", w["text"]).strip()  # a correction may be two words
+        text = re.sub(r"[^\w'%$* -]", "", w["text"]).strip()  # a correction may be two words, or mask a swear ("f*ck")
         if not text:
             continue
         if cur:
@@ -1321,8 +1329,27 @@ def safe_width(plan):
     return plan.get("safe_width") or ST["safe_zone"]["safe_width"]
 
 
+def check_shot_cover(plan):
+    """Refuse a shot list that does not cover the footage it frames. The vertical holds the whole range,
+    cut material included, so a shot left out (easy to do inside a long plan cut) makes the picture
+    shorter than the audio: everything after it shifts and the last frame freezes to the end."""
+    spans = [("range", *plan["range"], plan["shots"])]
+    if plan.get("hook"):
+        spans.append(("hook", *plan["hook"], plan.get("hook_shots", plan["shots"])))
+    for name, a, b, shots in spans:
+        t = a
+        for s in sorted(shots, key=lambda s: s["start"]):
+            if s["end"] <= t: continue
+            if s["start"] > t + 1 / FPS: break
+            t = s["end"]
+        if t < b - 1 / FPS:
+            raise SystemExit(f"plan.shots leaves {t:.2f}s uncovered inside the {name} ({a:.2f}-{b:.2f}): list every "
+                             "camera shot, also those inside a plan cut, or the picture freezes after it")
+
+
 def check_plan(plan):
-    """Warnings where a plan leaves what its style expects."""
+    """Warnings where a plan leaves what its style expects; refuses a shot list with a hole in it."""
+    check_shot_cover(plan)
     hk = ST["hook"]
     if plan.get("hook"):
         n = plan["hook"][1] - plan["hook"][0]

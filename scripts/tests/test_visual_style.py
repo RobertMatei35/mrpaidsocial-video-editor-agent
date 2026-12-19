@@ -320,5 +320,58 @@ class EdgeCaptionTests(unittest.TestCase):
         self.assertEqual(len(kept), 3)
 
 
+@unittest.skipUnless(HAVE_NUMPY, "build_clip needs numpy")
+class ShotCoverTests(unittest.TestCase):
+    """A shot list with a hole makes the picture shorter than the audio; the build refuses it."""
+    def setUp(self):
+        self.bc = importlib.import_module("build_clip")
+
+    @staticmethod
+    def plan(*shots, **extra):
+        return {"range": [10.0, 30.0], "shots": [{"start": a, "end": b, "crop": [0, 0, 1]} for a, b in shots], **extra}
+
+    def test_full_cover_passes(self):
+        self.bc.check_shot_cover(self.plan((9.0, 20.0), (20.0, 31.0)))
+        self.bc.check_shot_cover(self.plan((20.0, 31.0), (9.0, 20.0)))  # order does not matter
+
+    def test_hole_inside_a_cut_is_refused(self):
+        with self.assertRaisesRegex(SystemExit, "15.00s uncovered inside the range"):
+            self.bc.check_shot_cover(self.plan((9.0, 15.0), (25.0, 31.0), cuts=[[15.0, 25.0]]))
+
+    def test_short_end_and_late_start_are_refused(self):
+        for shots in (((9.0, 29.0),), ((10.5, 31.0),)):
+            with self.assertRaises(SystemExit):
+                self.bc.check_shot_cover(self.plan(*shots))
+
+    def test_hook_uses_its_own_shots_when_given(self):
+        hook = {"hook": [40.0, 44.0]}
+        with self.assertRaisesRegex(SystemExit, "inside the hook"):
+            self.bc.check_shot_cover(self.plan((9.0, 31.0), **hook))
+        self.bc.check_shot_cover(self.plan((9.0, 31.0), hook_shots=[{"start": 39.0, "end": 45.0}], **hook))
+
+
+@unittest.skipUnless(HAVE_NUMPY, "build_clip needs numpy")
+class PunchOverlapTests(unittest.TestCase):
+    """Two hand-placed punch-ins on screen at once would add their zooms; the later one is dropped."""
+    def setUp(self):
+        self.bc = importlib.import_module("build_clip")
+        self.bc.ST = stylelib.validate(stylelib.deep_merge(EXAMPLE, {"punch_in": {
+            "enabled": True, "in_s": 0.0, "out_s": 0.0, "hold_s": 2.0, "hold_until": "fixed"}}))[0]
+
+    def punches(self, *items):
+        plan = {"range": [0.0, 30.0], "hook": [20.0, 26.0], "punch": list(items),
+                "shots": [{"start": -1.0, "end": 31.0, "crop": [0, 0, 1]}]}
+        with tempfile.TemporaryDirectory() as tmp:  # no audio16.wav: a punch holds for hold_s
+            return [(c["t"], c["piece"]) for c in self.bc.punch_plan(Path(tmp), plan, [])]
+
+    def test_overlap_drops_the_later_one(self):
+        self.assertEqual(self.punches({"t": 6.0}, {"t": 5.0}, {"t": 7.5}), [(5.0, None), (7.5, None)])
+
+    def test_hook_and_body_copies_do_not_collide(self):
+        self.assertEqual(self.punches({"t": 21.0, "piece": "hook"}, {"t": 22.0, "piece": "body"}),
+                         [(21.0, "hook"), (22.0, "body")])
+        self.assertEqual(self.punches({"t": 21.0, "piece": "hook"}, {"t": 22.0}), [(21.0, "hook")])
+
+
 if __name__ == "__main__":
     unittest.main()
