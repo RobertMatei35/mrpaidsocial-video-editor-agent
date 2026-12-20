@@ -373,5 +373,34 @@ class PunchOverlapTests(unittest.TestCase):
         self.assertEqual(self.punches({"t": 21.0, "piece": "hook"}, {"t": 22.0}), [(21.0, "hook")])
 
 
+@unittest.skipUnless(HAVE_NUMPY, "build_clip needs numpy")
+class TagShotTests(unittest.TestCase):
+    """A name tag still up after a camera change names whoever the next shot shows. Cuts and pause
+    removal inside the shot shorten it, so the check works in output seconds."""
+    def setUp(self):
+        self.bc = importlib.import_module("build_clip")
+        self.bc.FPS = 24
+
+    def test_out_time_removes_the_cut_spans_before_a_time(self):
+        o = self.bc.out_time([(10.0, 12.0), (4.0, 5.0)])
+        self.assertEqual([o(3.0), o(4.5), o(8.0), o(11.0), o(20.0)], [3.0, 4.0, 7.0, 9.0, 17.0])
+
+    def test_camera_changes_are_the_shot_starts_inside_each_piece(self):
+        plan = {"shots": [{"start": 0.0, "end": 15.0}, {"start": 15.0, "end": 40.0}],
+                "hook_shots": [{"start": 30.0, "end": 33.0}, {"start": 33.0, "end": 40.0}]}
+        pieces = [{"kind": "hook", "p0": 31.0, "frames": 72, "offset": 0.0},   # 31-34 s
+                  {"kind": "body", "p0": 10.0, "frames": 240, "offset": 3.0}]  # 10-20 s
+        vt = lambda p, t: p["offset"] + t - p["p0"]  # noqa: E731
+        self.assertEqual(self.bc.camera_changes(plan, pieces, vt), [2.0, 8.0])
+
+    def test_a_tag_past_a_camera_change_is_reported(self):
+        tags = [{"start": 9.5, "duration": 2.2}, {"start": 11.7, "duration": 2.8}]
+        bad = self.bc.tag_overruns(tags, [9.54, 11.54, 16.2])
+        self.assertEqual([(t["start"], c) for t, c in bad], [(9.5, 11.54)])
+
+    def test_a_tag_that_ends_with_its_shot_passes(self):
+        self.assertEqual(self.bc.tag_overruns([{"start": 9.54, "duration": 1.98}], [9.54, 11.54]), [])
+
+
 if __name__ == "__main__":
     unittest.main()

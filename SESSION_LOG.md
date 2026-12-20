@@ -1364,3 +1364,25 @@ QA 0 critical; one HIGH clipped word judged a false alarm (silence before the cu
   fail when its input is missing.
 - video-review-canvas: beat names were black on the dark card (a button's default colour); fixed.
 - Skills touched: podcast-clip (SKILL.md, build_clip.py), video-review-canvas (canvas-template.html).
+
+## 2026-12-20 — Clips 6-10 of the same episode in podcast-visual@1 (podcast-clip, video-review-canvas)
+
+Built moments 6-10 with the reviewer's titles and cold opens: 14 original scenes and one compare
+card, 26-39 % of each clip covered. QA 0 critical/medium; two HIGH "orphaned caption" hits on a
+drawn-out "And" were false alarms (voiced at -11..-19 dB, Whisper hears it). Delivered on the local
+canvas next to clips 1-5; all five played in the page's own player in headless Chrome.
+
+- A host shot of 3 s in the source played 1.75 s after a plan cut and pause removal, and the host's
+  name tag ran on over the guest's face (two clips). `build_clip.py` now warns after the render when
+  a tag is still up at a camera change, in output seconds from the QA manifest, and prints the `dur`
+  that fits. It also warns when the last insert ends a few frames before the clip (a scene ended
+  0.12 s early: three frames of the speaker, then the end). 4 tests (39 in test_visual_style).
+- A caption correction that added a missing "I" doubled it: the cut's midpoint rule had kept the
+  word after all. Read the dry-run captions after every correction.
+- Whisper on a whole 48 s clip skipped 27 s of speech and on another dropped "someone else";
+  transcribed alone, both were there. A gap in a long Whisper pass is a reason to re-listen to that
+  span, not proof the audio is missing.
+- Scene fixes found on frame sheets before any build: a GSAP scale with `svgOrigin` on the end
+  values only moved a figure off centre (set it on both, or use `popIn`); a pill above the 260 px
+  safe line; a label landing on another; an element waiting off frame that peeked in.
+- Skills touched: podcast-clip (SKILL.md, build_clip.py), tests.

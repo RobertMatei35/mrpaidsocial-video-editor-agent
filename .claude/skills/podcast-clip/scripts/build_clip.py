@@ -1649,6 +1649,52 @@ def main():
         record_sources(clip, plan, inserts, graphics)
     if inserts:
         check_inserts(clip, inserts)
+    if tags:
+        check_tag_shots(clip, plan, pieces, tags, vt)
+
+
+def out_time(cuts):
+    """Vertical seconds -> output seconds through the finish's cut list (plan cuts and pause removal)."""
+    cuts = sorted(cuts)
+    return lambda v: v - sum(max(0.0, min(v, b) - a) for a, b in cuts)
+
+
+def camera_changes(plan, pieces, vt):
+    """Vertical seconds where the picture changes camera: every shot start inside a piece's footage."""
+    out = []
+    for p in pieces:
+        shots = plan.get("hook_shots", plan["shots"]) if p["kind"] == "hook" else plan["shots"]
+        lo, hi = p["p0"], p["p0"] + p["frames"] / FPS
+        out += [vt(p, s["start"]) for s in shots if lo < s["start"] < hi]
+    return sorted(out)
+
+
+def tag_overruns(tags, changes, tol=None):
+    """[(tag, change)] for each name tag still up after a camera change (output seconds). The tag then
+    labels whoever the next shot shows: a host tag over the guest's face."""
+    tol = 1 / FPS if tol is None else tol
+    bad = []
+    for tg in tags:
+        s, e = tg["start"], tg["start"] + tg["duration"]
+        c = next((c for c in changes if s + tol < c < e - tol), None)
+        if c is not None:
+            bad.append((tg, c))
+    return bad
+
+
+def check_tag_shots(clip, plan, pieces, tags, vt):
+    """Warn when a name tag outlasts its shot. A plan cut or pause removal inside the shot shortens it in
+    the output, so the check runs on output time, from the finish's QA manifest."""
+    m = json.loads((clip / "spec.qa-manifest.json").read_text(encoding="utf-8"))
+    o = out_time([(e["src"]["start"], e["src"]["end"]) for e in m["events"] if e["kind"] == "cut"])
+    changes = [o(c) for c in camera_changes(plan, pieces, vt)]
+    whos = [t["who"] for t in plan.get("tags", [{"who": "guest"}])]
+    out = [dict(t, start=o(t["start"]), who=whos[i] if i < len(whos) else "?") for i, t in enumerate(tags)]
+    for tg, c in tag_overruns(out, changes):
+        s, who = tg["start"], tg["who"]
+        print(f"WARNING: the {who} name tag ({s:.2f}-{s + tg['duration']:.2f}s) is still up after the camera "
+              f"change at {c:.2f}s: if the next shot shows someone else, the tag names the wrong face. Set its "
+              f"dur to {max(0.0, c - s - 0.05):.2f} or move it to a longer shot of that person")
 
 
 def check_hook_heard(clip, render, cap_words, dur, hook_line=None):
@@ -1815,6 +1861,10 @@ def check_inserts(clip, inserts):
         if b_["out"][0] - a_["out"][1] < br["min_gap_s"] - 1e-3:
             print(f"warning: after pause removal, inserts at {a_['out'][0]:.2f}s and {b_['out'][0]:.2f}s are "
                   f"{b_['out'][0] - a_['out'][1]:.2f} s apart (< broll.min_gap_s)")
+    end = man.get("expectedDuration")
+    if rows and end and 1.5 / FPS < end - rows[-1]["out"][1] < 0.5:  # the speaker for a few frames, then black
+        print(f"warning: the last insert ends {end - rows[-1]['out'][1]:.2f} s before the clip does: a flash of "
+              f"the speaker. End it earlier (about a second of the speaker to close) or on the last frame")
     (clip / "inserts.json").write_text(json.dumps(rows, indent=1), encoding="utf-8")
     # a scene is painted on the brand dark by contract, and its first second can be a few strokes on
     # it: declare its output window as a deliberate dark stretch, as the finish does for takeover

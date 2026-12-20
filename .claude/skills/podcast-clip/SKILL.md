@@ -743,6 +743,15 @@ The rule then changes in that version only; older versions keep reproducing thei
   join and the end hold.)
 - **Anything that must be read gets its time in output seconds** (name tags use `duration`):
   pause removal shortens a window authored in source time.
+- **A name tag must end with its person's shot.** A host shot of 3 s in the source played 1.75 s
+  after a plan cut and pause removal, and the host's 2.4 s tag ran on over the guest's face. After
+  the render the build warns when a tag is still up at a camera change (output seconds, from the
+  finish's QA manifest) and prints the `dur` that fits. A change between two angles of the same
+  person is fine: look at the frame. A tag that fits no shot of the host can go short (1.6 s still
+  reads); keep the host tag, it carries the show's credit.
+- **An insert that closes the clip ends with a second of the speaker, or on the last frame.** A
+  scene timed to the closing line ended 0.12 s early: three frames of the speaker, then the end. The
+  build warns; start the scene earlier and shorter so the last words play on camera.
 - **ffmpeg `tpad=start` after a concat adds frames without shifting later timestamps**;
   re-stamp with `setpts=N/(FPS*TB)` (already done in the reframe) or the vertical comes out short.
 - End a clip on a complete line: a trailing "Okay" orphans a caption (QA HIGH). A host's
