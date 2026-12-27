@@ -1386,3 +1386,66 @@ canvas next to clips 1-5; all five played in the page's own player in headless C
   values only moved a figure off centre (set it on both, or use `popIn`); a pill above the 260 px
   safe line; a label landing on another; an element waiting off frame that peeked in.
 - Skills touched: podcast-clip (SKILL.md, build_clip.py), tests.
+
+## 2026-12-25 — Results first: verify skill, perf tool, principles docs (clip-selection, podcast-clip)
+
+The reviewer's clips stall at a few hundred views, so the session started from posted results, not from the edit.
+
+- 32 posted clips read from the public profile: median 546 views for the first 8, 206.5 for the 24 since. The later,
+  more polished clips did not do better. Topic, account age and style all changed at once, so this shows no cause.
+- The opening regressed: the flash join plus its silent tail left a gap in the first 8 s of all ten clips of the
+  latest episode. The backlog's own rule (T1) forbade it, but nothing re-checked it after later style changes.
+  Lesson: an acceptance line that is checked once is not a rule; `verify` now measures every render.
+- New: `verify` skill, `tools/editor/perf.py`, `docs/PRODUCT.md`, `docs/DESIGN.md`, a test style
+  `podcast-visual@2` (straight cut), one clip rendered with it.
+- Fix (`already_clipped.py`): `search_terms` written as text was searched letter by letter, so "0 channels" for that
+  episode means nothing. Text and lists both work now; re-run it before trusting those counts.
+- Rubric: "5 is rare" (the top ten had all scored 93-100).
+- Not done: watch time, For You share and viewer country are visible only to the account owner.
+
+## 2026-12-25 (later) — Private analytics change the diagnosis: the first second, not the join
+
+- Three clips, owner's analytics: 94-99.7 % of views from For You, average watch 19.6-22.7 % of the length, 5.4-8.1 %
+  finished, "most viewers stopped" at 1 s, 1 s and 3 s. Read off the curves (approximate): a bit over half left at 3 s,
+  about a third or less by 5-6 s.
+- So the clips are shown to strangers, and strangers leave before the flash plays (5.2 s and 5.75 s in the two clips
+  that have it). The entry above overrated the flash. Removing it still makes sense, but it is a small fix.
+- Viewers are mostly in English-speaking countries (UK, Ireland, US), so posting from Romania is not hiding the clips there.
+- VPN: about 90 % of posts via the Netherlands; the two best clips of the last episode via Singapore (medians 509.5 of
+  2 against 207 of 7). Neither country is where the viewers are. Those two also had concrete titles and evening posting
+  times, so the VPN is not shown to be the cause.
+- Built: clip 8 v3, no cold open, calendar and title on frame 1, first words "it's on January 1st" (28.8 s). Its plan is
+  `clip08/plan-v3.json`. DESIGN, `verify` and `clip-selection` now judge the first second first.
+
+## 2026-12-25 (handoff) — Continue in Claude Code
+
+All changes of this date were made from a chat, not from Claude Code, and are uncommitted. The next task and the
+decisions behind it are in `MASTER_CONTEXT.md` (last changelog entries and "Current task"). Only the new unit tests and
+the editor suite were run (Python 3.10); run `bash scripts/test.sh` before committing.
+
+## 2026-12-25 (Claude Code): three clips from a solo speaker, first in podcast-visual@2 (podcast-clip)
+
+- Source: a Creative Commons studio interview, one locked 4K camera, interviewer off camera. Clips of 26, 35 and 7.6 s,
+  no cold open, six drawn scenes. Delivered as v1 on the local review canvas.
+- New in `build_clip.py`: `plan.gain` lifts one stretch of the sound. The interviewer sat 8 dB under the speaker; on
+  the render the two are within about 1 dB. `post_kit.py` no longer reads digits inside a link as claimed facts.
+- Found on frames, after the opening check had passed: captions under the title, the tag on the beard, and a punch 0.15 s
+  after a scene. The opening check does not see overlaps.
+- A 15 s estimate from caption lines became 7.6 s once the pauses were cut: estimate length on the audio.
+- QA's one HIGH ("It's" orphaned) is a false alarm: the word is audible and Whisper hears it.
+- **Punch-ins never rendered on 23.976 / 29.97 fps sources.** `punch_filter` wrote the time as `(in-1)/24000/1001`,
+  which divides twice, so no zoom fired while the build log listed them all. Fixed with brackets; a pixel test now
+  covers 25, 23.976 and 29.97 fps. The v1 clips of this project have no zooms (24 fps sources were never affected).
+  The v1 check read the log and did not measure the picture: compare a render with its source to prove a zoom.
+- Clip 3 v2 (24.4 s): v1 plus an earlier explanation, in reversed order on the reviewer's written exception
+  (`join_segs.py --out-of-order "reason"`), the join under a drawn scene. His "might" and "if" are kept.
+- Also in `build_clip.py`: `punch.until`, and an insert blocks punches for its source seconds only (it was stretched
+  over plan cuts).
+- Last round (clips 1 and 2 v2, clip 3 v3): keywords and on-screen labels. Rules in `post-kit.md`, `scenes.md`, `docs/DESIGN.md`
+  and `verify`: the primary keyword has two words or more, drawn scenes carry 1-2 labels naming the real thing, and the
+  user checks TikTok's "Manage search keywords" after posting. `post_kit.py` warns on a one-word keyword and on a topic
+  that only the caption names.
+- A company the speaker does not name went on a label only after its source was read and recorded in `verified_outside_clip`.
+  A second label that turned the speaker's claim into a stated fact was removed.
+- With the zooms working, a title and a name tag placed on the plain framing covered the chin: check both on a zoomed frame.
+- Skills touched: podcast-clip (SKILL.md, post-kit.md, scenes.md, build_clip.py, join_segs.py, post_kit.py), verify, tests.

@@ -17,6 +17,8 @@ gitignored `MASTER_CONTEXT.md`. The two never mix.
    caption preferences, reviewer workflow prefs, hard rules, the **projects directory**, and
    accumulated learnings. If it does not exist, copy `MASTER_CONTEXT.template.md` to
    `MASTER_CONTEXT.md` and offer to populate the empty fields.
+   Then read **docs/PRODUCT.md** and **docs/DESIGN.md**: the job is clips that strangers stop for, watch to
+   the end and share. A new rule, effect or check that does not serve that is out of scope.
 2. Route **any video-edit request** (edit this footage, recut this, "edit this like
    <reference reel>", split these hooks, add hooks to this body, a revision on a delivered
    edit) through the **`video-edit-pipeline`** skill in `.claude/skills/`. It orchestrates
@@ -85,6 +87,8 @@ the links for the actual directory layout without replacing existing paths. In t
   (hook-variations' AVFoundation probe exists because ffmpeg passed files QuickTime froze on).
 - Before fixing a reviewer note, screenshot the exact frame the note points at. After
   fixing, show the same frame from the new render.
+- Before delivering a short clip, run the **`verify`** skill on the render (would a stranger stay?) as well as
+  `video-qa` (is the file broken?).
 - New versions are new files; delivered files are never overwritten.
 - Every cut is delivered on the review canvas and the reply LEADS with the URL.
 

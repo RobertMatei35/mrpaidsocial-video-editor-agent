@@ -103,7 +103,8 @@ credits only on a quote the user approved (see "Visual-first clips").
    rebuilds it anyway (after a code change);
    `--propose-punches` prints the automatic punch-in proposal and builds nothing).
 7. **Verify on the render**: frame sheets at every shot change and the hook join
-   (`sheet.py video.mp4 out.png t1 t2 …`), loudness (ebur128), then `video-qa`. Map a render time
+   (`sheet.py video.mp4 out.png t1 t2 …`), loudness (ebur128), then `video-qa`, then the `verify` skill
+   (the opening holds a stranger: no gap or flash in the first 8 s). Map a render time
    back to the source with `outmap.py <project> clipNN --src t`.
 8. **Deliver** on the review canvas (`video-review-canvas`, every version beside the last),
    make the cover with `make_cover.py`, and add the clip to the project's post kit: its heading,
@@ -138,11 +139,12 @@ fractions of the 16:9 source.
 | `emphasis` `[word, …]` | words drawn bigger, in the accent, for their whole caption page |
 | `corrections` `{heard: right}` | caption fixes (may be two words, or put back a swear the platform's captions leave out, masked: `{"Holy": "Holy f*ck"}`); `drop` `[{text, near, piece?}]` removes a misheard word (`piece: "hook"` only from the cold open's captions, e.g. the next sentence's first word caught by the 0.15 s onset tolerance); `keep_together` `["phrase"]` keeps a phrase on one page |
 | `min_pause` | pauses longer than this shrink to 0.3 s (default 0.6) |
+| `gain` `[{from, to, db}]` | lift (or lower) one stretch of the sound, segment seconds, edges in silence: an interviewer off camera and off the microphone whose question the clip needs. Measure both voices (`volumedetect`) and lift by the difference |
 | `people`, `tags` | `people.<key> = {name, role: [lines], org: [lines]}`; `tags = [{who, at, dur, cy, piece}]`, default: the guest as the body starts |
 | `shades` `[{from, to, y0}]` | an extra dark fade over a burned-in source graphic (prefer showing it, see below) |
 | `offset` | measured episode − segment offset, overriding the fitted one; `local_timing: true` opts into per-event correction (measured worse) |
 | `caption_words` | project-relative episode word list (default `source/auto-words.json`) |
-| `punch` `[{word\|t, n?, near?, scale?, piece?}]` | punch-ins by hand (style `punch_in` must be enabled); without the key, the style's automatic proposal. `[]` = none. See "Punch-ins and overlays" |
+| `punch` `[{word\|t, n?, near?, scale?, piece?, until?}]` | punch-ins by hand (`until`: the segment second it ends on, e.g. an insert's start or a plan cut) (style `punch_in` must be enabled); without the key, the style's automatic proposal. `[]` = none. See "Punch-ins and overlays" |
 | `inserts` `[{word\|t, duration, source, from\|media, src?, fit?, source_url, …}]` | B-roll over the picture on a spoken word (style `broll` must be enabled): `episode`, `capture`, `stock`, `web`, `scene`, `generated`. See "B-roll inserts" and "Visual-first clips" |
 | `posting` | the posting kit inserts write their source lines and `post_kit.py` the post text into (default `posting.md`) |
 | `overlays` `[{media, word\|t, n?, near?, lead?, piece?, duration, fade, x, y, scale}]` | graphics over the finished clip: a PNG or a video with alpha (project-relative path) placed at a spoken word. `duration` = output seconds (a video defaults to its own length); a `render_graphic.py` card takes `fade: 0`. See "Graphic cards" |
@@ -278,7 +280,9 @@ seconds, as `candidates.json` gives them). It fits each segment's offset (whispe
 60 s; `--offset seg=<s>` reuses a known one), cuts each span with `--pad` 0.3 s either side, and
 writes `source/join01.mkv` (H.264 CRF 12, FLAC, a 10 ms audio fade at each join),
 `source/join01-words.json` (the caption words on the joined timeline) and
-`source/join01.mkv.join.json` (sections and join times).
+`source/join01.mkv.join.json` (sections and join times). Spans must be in the speaker's order; `--out-of-order "reason"`
+is for a clip where the reviewer approved another order and the meaning holds (keep every "might" and "if"); the reason is recorded.
+Set plan `offset: 0` on a joined segment: a short clip's fitted offset was 0.1 s off and leaked words at the cuts.
 
 From there the joined file is an ordinary segment: plan `seg: "join01.mkv"` and
 `caption_words: "source/join01-words.json"`, then audio16 + whisper, `analyze_seg.py` and
@@ -521,6 +525,22 @@ it, nothing in the top 260 px or the button column), the coverage and the longes
 change measured from `inserts.json`, the overlay windows and the scene cuts, and every source line
 in the posting kit (stock licence, web credit and reason, "original animation" for scenes, "original
 diagram" for diagrams).
+
+## One speaker to camera (no visible interviewer)
+
+First built on a studio interview with one locked camera and the interviewer off camera.
+
+- No listener cutaways and no host tag: put only the speaker in `people`. The picture changes come from scenes and
+  punch-ins; start a punch on the first word after a plan cut, so the jump reads as a second camera.
+- An off-camera interviewer is off the microphone too (8 dB down): lift the question with `gain`.
+- The build log lists punches it asked for, not zooms on screen: compare a frame inside the punch with the source frame.
+- A punch lowers the chin: check the title and the name tag on a zoomed frame, not only on the plain one.
+- Never start a punch within ~0.3 s of an insert's end: the plain framing flashes in between.
+- Without a cold open, look at the exact first frame (it was mid-blink once; starting 0.17 s earlier fixed it).
+- The title stays up while captions run (`banner_end`): check every caption page under it. A page never spans a plan
+  cut, so a long word can make a three-line page there; move the title or set the shot's `caption_cy`.
+- An insert that runs over plan cuts loses those frames too: drive a continuously moving scene (a spinning coin) from
+  output time, or it jumps at each cut.
 
 ## The look: styles
 

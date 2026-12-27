@@ -44,6 +44,12 @@ receipt `scenes/<id>.mp4.json`; the build refuses a scene insert without the rec
 - Keep text inside `safe_width` and left of the right-hand button column (x ~900 below y ~680).
 - Text is for a word or a figure, not a sentence: the captions already carry the words. A scene with
   a paragraph in it is a card, and a card has a template.
+- **1-2 short labels name the real thing the scene shows** (company, amount, place), on or right beside
+  its drawing. Skip the label when the picture is already clear without it.
+- A label is true to what the speaker says or to a checked source; text only, never a logo. When it draws
+  a claim, it names who or what, and does not state the claim as fact.
+- Readable on a phone (about 50 px or more on the 1080 canvas), and clear of the title, captions and name tag for
+  the whole scene. No hidden, tiny or repeated keywords.
 
 ## Motion vocabulary (all in the starter)
 

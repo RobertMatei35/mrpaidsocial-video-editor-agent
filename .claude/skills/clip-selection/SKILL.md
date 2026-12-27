@@ -70,6 +70,14 @@ Then podcast-clip plans each picked moment: `range`, `cuts` and `hook` come from
 (convert episode seconds to segment seconds with the fitted offset). A candidate with far-apart
 spans needs each join hidden under a cutaway or B-roll insert.
 
+## The first second
+
+Most viewers leave within 1-3 s, so judge the first five words of every opening before the whole line. For each top
+candidate, compare the cold open with starting the clip directly on its own first strong line, and recommend
+one with the reason; the reviewer chooses (`hook_ok`). Name what frame 1 will show: the subject itself (an
+object, amount, date, or drawn scene) beats a neutral talking head. A hypothesis under test: record which opening each
+post used (`perf.py add ... --tag opening=cold_open|direct|visual`).
+
 ## The cold open
 
 The cold open is the first thing a stranger hears, with no context. It must be a **whole idea

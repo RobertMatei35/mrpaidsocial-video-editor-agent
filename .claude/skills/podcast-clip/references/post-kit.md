@@ -31,7 +31,9 @@ the caption and title. Accurate beats clever.
    `clipNN/post_kit.json` the first time.
 2. **Core claim.** One sentence: what the speaker claims or reveals, and why a stranger should
    care. It must be something the clip says; read it against the printed transcript.
-3. **Primary keyword.** The 2–5 words a viewer would type into search to find this clip. Prefer a
+3. **Primary keyword.** The 2–5 words (never one) a viewer would type into search to find this clip:
+   "Google Pentagon AI deal", not "risk". The on-screen title or the speech must name the topic too,
+   not only the caption. Prefer a
    phrase spoken in the clip (ideally early) or on screen; concrete topic nouns ("recession
    2008", "how to negotiate salary"), not "mindset", "truth", "crazy". Long-tail beats broad.
    Up to 3 secondary keywords: the speaker's name (people search guests) and a broader topic.
@@ -43,6 +45,10 @@ the caption and title. Accurate beats clever.
    `<!-- post-text:clipNN -->` block into the posting kit (before the clip's sources block). The
    block is the build's: edit the json, not the block. Read every warning; keep one only on
    purpose.
+6. **After posting (the user).** In TikTok Studio, open the post and look for "Manage search keywords"
+   (some accounts do not have it yet). Block wrong keywords, suggest the primary keyword, and send a
+   screenshot with the results. Record the attached keywords with the clip's numbers:
+   `python tools/editor/perf.py add outputs/channel-performance.json --id <post id> --views <n> --tag "search_keywords=<a; b>"`.
 
 If the speaker's or show's name is missing or uncertain, leave it out; never guess (the check
 warns).
@@ -137,7 +143,8 @@ describe this clip. No `#fyp #foryou #foryoupage #viral #trending` (they categor
 - caption hook line and YouTube title each < 0.8 similar to the on-screen hook title; caption
   and description < 0.8 similar to each other
 
-**Warnings:** keyword never spoken; a capitalised name not in the transcript or episode metadata;
+**Warnings:** primary keyword of a single word; no main word of it in the on-screen title or the speech;
+keyword never spoken; a capitalised name not in the transcript or episode metadata;
 speaker or show unknown; a news/politics/health/finance niche (re-read every claim); caption over
 300 chars (non-educational); hook line over 80 or title over 40 chars; fewer than 3 caption
 hashtags or more than 3 description hashtags; ALL-CAPS hook line; caption without the speaker's

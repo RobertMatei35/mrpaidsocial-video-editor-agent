@@ -4,12 +4,15 @@ made of far-apart parts of an episode (a setup at minute 20, its payoff at minut
 
 usage: python join_segs.py <project-dir> <joinNN> <seg>:<a>-<b> <seg>:<a>-<b> [...]
                            [--pad 0.3] [--offset <seg>=<episode - segment s> ...]
+                           [--out-of-order "who approved it and why the meaning holds"]
 
   <seg>:<a>-<b>   a span in EPISODE seconds (as clip-selection's candidates.json gives it) and the
                   downloaded segment in source/ that holds it, in the speaker's order
   --pad           seconds kept before a and after b (silence the build's pause removal shrinks)
   --offset        a known episode - segment offset (from a clip's build log); otherwise it is fitted
                   by running whisper on the first 60 s of the segment against the caption words
+  --out-of-order  spans may play in another order than spoken. Only with the reviewer's yes for that clip;
+                  the reason is kept in the join record
 
 Writes, in <project>/source/:
   <joinNN>.mkv            the spans back to back: H.264 CRF 12 (visually lossless at 4K), FLAC audio
@@ -70,7 +73,10 @@ def main():
         secs.append({"seg": seg, "episode": [a, b]})
     for x, y in zip(secs, secs[1:]):
         if y["episode"][0] < x["episode"][1]:
-            raise SystemExit("spans overlap or are out of the speaker's order")
+            if y["episode"][1] <= x["episode"][0] and opts.get("--out-of-order", "").strip():
+                continue
+            raise SystemExit("spans overlap or are out of the speaker's order (a reviewer-approved exception: "
+                             "--out-of-order \"reason\")")
     probes = {}
     with tempfile.TemporaryDirectory() as td:
         for s in secs:
@@ -135,6 +141,8 @@ def main():
     (root / "source" / f"{name}-words.json").write_text(json.dumps(jw), encoding="utf-8")
     side = {"sections": secs, "joins": [s["joined"][0] for s in secs[1:]], "pad": pad, "fps": str(fps),
             "words": f"source/{name}-words.json"}
+    if opts.get("--out-of-order"):
+        side["out_of_order"] = opts["--out-of-order"]
     (root / "source" / f"{name}.mkv.join.json").write_text(json.dumps(side, indent=1), encoding="utf-8")
     got = float(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0",
                                 str(out)], capture_output=True, text=True, check=True).stdout)

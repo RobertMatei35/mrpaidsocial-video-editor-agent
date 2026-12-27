@@ -26,6 +26,13 @@ def norm(s):
     return re.sub(r"\s+", " ", re.sub(r"[-_‐-―'’\"]", " ", (s or "").lower())).strip()
 
 
+def term_list(value):
+    """search_terms as a list. A plain string is one term: iterating it would search letter by letter."""
+    if isinstance(value, str):
+        value = [value]
+    return [t.strip() for t in value or [] if t and t.strip()]
+
+
 def search(query, n):
     r = subprocess.run(["yt-dlp", "--flat-playlist", "-J", f"ytsearch{n}:{query}"],
                        capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120)
@@ -70,11 +77,12 @@ def main():
         print("warning: episode.aired is not set, so hits of any date count")
     dates = {}
     for c in todo:
-        terms = [norm(t) for t in c.get("search_terms") or [] if norm(t)]
+        raw_terms = term_list(c.get("search_terms"))
+        terms = [norm(t) for t in raw_terms if norm(t)]
         if not terms:
             print(f"{c['id']}: no search_terms, skipped (write 1-3 topic words a clip channel would put in a title)")
             continue
-        queries = [f"{guest} {' '.join(c['search_terms'])}", c["hook_line"]]
+        queries = [f"{guest} {' '.join(raw_terms)}", c["hook_line"]]
         hits, seen = [], set()
         try:
             for q in queries:

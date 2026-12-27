@@ -45,6 +45,7 @@ every real edit without ever carrying the edit's private details.
   broll-capture/           # real-website screenshots and scroll recordings
   openart-broll/           # generated b-roll / overlays via the OpenArt MCP
   arcads-broll/            # generated b-roll / overlays via the Arcads REST API
+  verify/                  # would a stranger stay? opening_check.py on the render + a stranger test, fix and repeat
   video-qa/                # the 4-layer QA procedure (what tools/video-qa automates)
   video-review-canvas/     # here.now review page + timeline-comment readback
   capcut-export/           # layered export to a CapCut draft (WIP)
@@ -55,6 +56,7 @@ tools/video-qa/            # the QA ENGINE: a standalone node package (tsx/zod),
   src/                     #   layer1-technical, layer2-transcript, layer3-semantic, inspect, report,
                            #   manifest/{schema,adapter-hyperframes}, transcribe, gemini, cache, env
   src/__tests__/           #   offline deterministic + real-media regressions; live ASR opt-in
+docs/                      # PRODUCT.md (the job, what earns a place) and DESIGN.md (how a clip feels): read every session
 tools/editor/              # Python stdlib project state, stage resume and footage library
   editor.py               #   project init/status/resume/checkpoint/render/approve/note/import-review
                           #   catalog ingest/search/annotate/use

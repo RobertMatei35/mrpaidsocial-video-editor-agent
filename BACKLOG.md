@@ -25,7 +25,7 @@ Status values: `todo` · `in_progress` · `blocked` · `done`
 ---
 
 ## T1 — Hook rules for the podcast lane
-- priority: 1 · effort: low · status: done · blocked_by: —
+- priority: 1 · effort: low · status: in_progress · blocked_by: reviewer choice (flash or cut)
 - why: the reviewed clip stated its claim in the hook, dipped to near-black with 0.76 s of silence at
   4.7 s, then restarted the body with the same claim (said a 3rd time at ~46 s). Swipe decisions happen
   in the first ~3 s; dead air and repetition there cost reach.
@@ -59,6 +59,10 @@ Status values: `todo` · `in_progress` · `blocked` · `done`
   - Title rule replaced on 2026-12-07: the title is the bold idea the speaker argues ("A REAL
     RECESSION IS COMING"), which supersedes the word-overlap test (see MASTER_CONTEXT § Hard rules).
     Clip 5 v6 is the first with it.
+  - **Reopened 2026-12-25.** The flash join (2026-12-10) and its 0.5 s tail (2026-12-13) brought the gap back: all
+    ten `podcast-visual@1` clips of one episode have 0.34-0.59 s of silence plus 6-7 white frames between 2.5 and
+    7.2 s (`verify/scripts/opening_check.py`). `podcast-visual@2` is the same look with a straight cut; one clip is
+    rendered both ways for the reviewer. The flash stays the approved look until the reviewer decides.
 
 ## T2 — Endings that loop
 - priority: 2 · effort: low · status: done · blocked_by: —
@@ -162,17 +166,17 @@ Status values: `todo` · `in_progress` · `blocked` · `done`
     their taste, so the 85 target is dropped. `podcast@3` uses +0.7 stop.
 
 ## T6 — Performance stage
-- priority: 6 · effort: medium · status: todo · blocked_by: —
+- priority: 1 · effort: medium · status: in_progress · blocked_by: watch-time numbers from the account owner
 - why: QA ends at technical correctness and reviewer approval; posted clips store no results, so the
   agent cannot learn which hooks or formats work.
-- change: `editor.py project perf <project> --clip <id> --platform <tiktok|yt|ig> …` records views,
-  3 s hold %, viewed-vs-swiped %, average % viewed, shares, saves, follows, with the date read. A
-  weekly summary writes winning patterns into `MASTER_CONTEXT.md` § Learnings.
-- files: `tools/editor/editor.py`, `tools/editor/project.py`, `tools/editor/README.md`, tests.
+- change (2026-12-25): `tools/editor/perf.py` (`add`, `report --by`), one results file for the channel, not
+  per project, because the comparison is across episodes. Medians only; no winner named under 5 clips per group.
+- files: `tools/editor/perf.py`, `tools/editor/tests/test_perf.py`, `docs/PRODUCT.md`.
 - acceptance:
-  - [ ] command stores and re-reads metrics in `project.json` (unit test)
-  - [ ] `project status` shows the latest metrics per clip
-- evidence: —
+  - [x] the command stores and re-reads dated readings (unit test)
+  - [x] public view counts of every posted clip recorded
+  - [ ] average watch time, For You share and top country recorded for at least 5 clips (3 so far)
+- evidence: 3 tests pass; 32 clips recorded on 2026-12-25 (views only).
 
 ## T7 — Originality layer
 - priority: 7 · effort: medium · status: in_progress · blocked_by: —

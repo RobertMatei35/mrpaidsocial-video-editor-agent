@@ -215,9 +215,16 @@ def validate(kit, inp):
     if not contains_keyword(transcript, primary):
         warn.append(f"primary keyword '{primary}' is never spoken in the clip: put it on screen or pick a spoken phrase")
 
+    if len(norm(primary).split()) < 2:
+        warn.append(f"primary keyword '{primary}' is a single word: use at least two, as a person would type it into search")
+    shown = {stem(t) for t in norm(f"{inp['hook_text']} {transcript}").split()}
+    if not any(t in shown for t in content_tokens(primary)):
+        warn.append(f"no main word of the primary keyword '{primary}' is in the on-screen title or the spoken words: "
+                    "only the caption names the topic")
+
     # facts against the transcript
     said = numbers_in(transcript)
-    post = "\n".join((caption, title, desc))
+    post = re.sub(r"https?://\S+", " ", "\n".join((caption, title, desc)))  # a link states no facts
     for n in sorted(numbers_in(strip_tags(post)) - said, key=float):
         if str(n).lower() not in verified:
             hard.append(f"the number {n} is not said in the clip (list it in verified_outside_clip with its source if it is true)")

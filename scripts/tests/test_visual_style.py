@@ -2,6 +2,7 @@
 stock search results, and the planner's diagram detection. Offline: no media decoded, no network."""
 import importlib
 import json
+import shutil
 from pathlib import Path
 import sys
 import tempfile
@@ -400,6 +401,104 @@ class TagShotTests(unittest.TestCase):
 
     def test_a_tag_that_ends_with_its_shot_passes(self):
         self.assertEqual(self.bc.tag_overruns([{"start": 9.54, "duration": 1.98}], [9.54, 11.54]), [])
+
+
+@unittest.skipUnless(HAVE_NUMPY, "numpy not installed")
+class GainTest(unittest.TestCase):
+    """plan.gain lifts one stretch of the sound (an interviewer off the microphone)."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.bc = importlib.import_module("build_clip")
+
+    def test_no_gain_leaves_the_sound_chain_as_it_was(self):
+        self.assertEqual(self.bc.gain_filter({}, 5.0), "")
+
+    def test_times_are_moved_to_the_stream(self):
+        f = self.bc.gain_filter({"gain": [{"from": 34.5, "to": 36.5, "db": 8}]}, 27.0)
+        self.assertIn("pow(10,0.40000*clip(min(t-(7.5000),9.5000-t)/0.04,0,1))", f)
+
+    def test_a_wild_or_empty_gain_is_refused(self):
+        for g in ({"from": 1, "to": 2, "db": 40}, {"from": 2, "to": 2, "db": 6}):
+            with self.assertRaises(SystemExit):
+                self.bc.gain_filter({"gain": [g]}, 0)
+
+
+@unittest.skipUnless(HAVE_NUMPY, "numpy not installed")
+class PunchUntilTest(unittest.TestCase):
+    """A punch with `until` ends exactly on an insert's start; one that runs under the insert is dropped."""
+
+    def plan_punches(self, until):
+        bc = importlib.import_module("build_clip")
+        bc.ST = json.loads(json.dumps(EXAMPLE))
+        bc.ST["punch_in"].update(enabled=True, in_s=0.0, out_s=0.0, hold_s=1.0, scale=1.12)
+        plan = {"range": [0.0, 20.0], "shots": [{"start": 0.0, "end": 20.0, "crop": [0.5, 0, 1.0]}],
+                "inserts": [{"t": 6.0, "duration": 2.0, "source": "scene", "media": "x.mp4"}],
+                "punch": [{"t": 5.2, "until": until}]}
+        with tempfile.TemporaryDirectory() as d:
+            return bc.punch_plan(Path(d), plan, [])
+
+    def test_it_may_end_on_the_inserts_first_frame(self):
+        self.assertEqual([p["hold"] for p in self.plan_punches(6.0)], [0.8])
+
+    def test_it_may_not_run_under_the_insert(self):
+        self.assertEqual(self.plan_punches(6.4), [])
+
+    def test_an_insert_covers_source_seconds_even_across_a_cut(self):
+        bc = importlib.import_module("build_clip")
+        bc.ST = json.loads(json.dumps(EXAMPLE))
+        plan = {"range": [0.0, 20.0], "cuts": [[7.0, 12.0]], "inserts": [{"t": 6.0, "duration": 2.0}]}
+        self.assertAlmostEqual(bc.busy_windows(plan, [], [])[0][1], 8.1)
+
+    def test_a_blink_is_refused(self):
+        with self.assertRaises(SystemExit):
+            self.plan_punches(5.3)
+
+
+@unittest.skipUnless(HAVE_NUMPY and shutil.which("ffmpeg"), "needs numpy and ffmpeg")
+class PunchPixelsTest(unittest.TestCase):
+    """The zoom must show in rendered pixels, at a fractional frame rate too: `(in-1)/24000/1001`
+    divided twice, and every punch on a 23.976 / 29.97 fps source silently did nothing."""
+
+    def widths(self, rate):
+        """Width of a centred white box per frame, with a 1.5x punch from 0.5 s to 1.0 s."""
+        import subprocess
+        import numpy as np
+        from fractions import Fraction
+        bc = importlib.import_module("build_clip")
+        bc.ST = json.loads(json.dumps(EXAMPLE))
+        bc.ST["punch_in"].update(in_s=0.0, out_s=0.0)
+        old = bc.FPS
+        bc.FPS = Fraction(rate)
+        try:
+            vf = bc.punch_filter([(0.5, 1.5, bc.OUT_W / 2, bc.OUT_H / 2, 0.5)], 270, 480)
+        finally:
+            bc.FPS = old
+        raw = subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", f"color=black:s=270x480:r={rate}:d=1.5",
+                              "-vf", f"drawbox=x=95:y=200:w=80:h=80:color=white:t=fill,{vf},scale=270:480,format=gray",
+                              "-f", "rawvideo", "-"], capture_output=True, check=True).stdout
+        f = np.frombuffer(raw, np.uint8).reshape(-1, 480, 270)
+        return [(int((x[240] > 128).sum())) for x in f], float(Fraction(rate))
+
+    def test_the_punch_shows_at_whole_and_fractional_rates(self):
+        for rate in ("25", "24000/1001", "30000/1001"):
+            with self.subTest(rate=rate):
+                w, fps = self.widths(rate)
+                self.assertAlmostEqual(w[int(0.25 * fps)], 80, delta=3)
+                self.assertAlmostEqual(w[int(0.75 * fps)], 120, delta=4)
+                self.assertAlmostEqual(w[int(1.25 * fps)], 80, delta=3)
+
+
+class OutOfOrderJoinTest(unittest.TestCase):
+    def test_reordering_needs_a_reason(self):
+        import subprocess
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d) / "source").mkdir()
+            (Path(d) / "source/auto-words.json").write_text("[]", encoding="utf-8")
+            run = lambda *x: subprocess.run([sys.executable, str(PODCAST / "join_segs.py"), d, "j", "a.mkv:20-30",  # noqa: E731
+                                             "b.mkv:5-10", *x], capture_output=True, text=True).stderr
+            self.assertIn("speaker's order", run())
+            self.assertIn("segment not found", run("--out-of-order", "approved"))  # past the order check
 
 
 if __name__ == "__main__":

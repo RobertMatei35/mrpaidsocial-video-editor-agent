@@ -90,6 +90,22 @@ class PostKitTests(unittest.TestCase):
         hard, _ = self.check(youtube__title="WHY INVESTORS GOT SLOPPY", keywords__variants=["sloppy investors"])
         self.assertFalse(any("title's first" in h for h in hard), hard)
 
+    def test_a_single_word_keyword_warns(self):
+        hard, warn = self.check(keywords__primary="recession")
+        self.assertEqual(hard, [])
+        self.assertTrue(any("single word" in w for w in warn), warn)
+        self.assertFalse(any("single word" in w for w in self.check()[1]))
+
+    def test_a_topic_named_only_in_the_caption_warns(self):
+        needle = "only the caption names the topic"
+        hard, warn = self.check(keywords__primary="housing crash", keywords__variants=["recession since 2008"])
+        self.assertEqual(hard, [])
+        self.assertTrue(any(needle in w for w in warn), warn)
+        # one main word is enough, spoken or in the on-screen title ("COMING" is only in the title)
+        for keyword in ("recession forecast", "coming crash"):
+            _, warn = self.check(keywords__primary=keyword, keywords__variants=["recession since 2008"])
+            self.assertFalse(any(needle in w for w in warn), (keyword, warn))
+
     def test_numbers_and_quotes_must_be_said(self):
         self.assertFails("number 1987", youtube__description=GOOD["youtube"]["description"] + "\nLike 1987.")
         self.assertFails("quote not in the transcript", tiktok__caption=GOOD["tiktok"]["caption"].replace(
@@ -97,6 +113,10 @@ class PostKitTests(unittest.TestCase):
         hard, _ = self.check(youtube__description=GOOD["youtube"]["description"] + "\nLike 1987.",
                              verified_outside_clip={"1987": "said earlier in the episode, 41:10"})
         self.assertFalse(any("1987" in h for h in hard), hard)
+
+    def test_digits_in_a_source_link_are_not_facts(self):
+        hard, _ = self.check(youtube__description=GOOD["youtube"]["description"] + "\nhttps://www.youtube.com/watch?v=pokJ5_55U")
+        self.assertFalse(any("is not said" in h for h in hard), hard)
 
     def test_number_words_match_digits(self):
         self.assertEqual(post_kit.numbers_in("twenty five years, $650 and three hundred"), {25, 650, 300})

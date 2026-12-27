@@ -31,6 +31,15 @@ so anyone can apply it.
 in the title ("ONE THANK YOU NOTE CAN MATTER FOR A LIFETIME" over a story that never says so),
 the body does not carry the value: value ≤ 2 and relatability ≤ 2.
 
+**The spark test (reviewer rule, 2026-12-25).** Useful is not enough: the clip must be controversial or spark real
+interest. Write one sentence for each candidate: "People will argue about ___" or "People will not believe ___ until
+they hear it". If neither can be filled in with something specific, `hook` is at most 2. Shape to look for: "I quit
+<famous company>. Here is what the public should know": an insider, a stake, and something withheld until now.
+
+**Controversial, never false.** Check every factual claim in the top picks against independent reports before showing
+them, and write the result beside the pick. An opinion is labelled as the speaker's in the caption. When a source
+disputes a claim, say so to the reviewer and keep the title inside what is supported.
+
 ## Hard gates (fail one = rejected, with the reason)
 
 | Gate | Fails when |
@@ -64,6 +73,13 @@ every example after the first. Cuts land between whole clauses.
 
 **Over-length is a penalty.** A clip may run past `length.target_max_s` but loses
 `length.penalty_per_step` points for every started `length.step_s` over it.
+
+**5 is rare.** On one episode the top ten all scored 93-100, and posted views did not follow the order. When
+most picks score alike, the score ranks nothing. Compare candidates with each other, not with the scale: give a
+5 on `hook` or `value` to at most three per episode, then name the three you would post first and why. Prefer a
+moment whose title can name something concrete (a phrase people say, a sum, a person, an act) over an
+abstract noun (purpose, failure, decisions). This preference is a hypothesis from a small sample; check it
+against `tools/editor/perf.py report`.
 
 ## Weights
 

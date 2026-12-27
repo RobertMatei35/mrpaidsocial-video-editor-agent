@@ -518,7 +518,8 @@ def media_seconds(o):
 
 def busy_windows(plan, said, sil=None):
     """Segment-time spans covered by plan overlays and inserts: no punch-in under a graphic or B-roll.
-    Their durations are OUTPUT seconds, so the source span is longer by what pause removal cuts. With
+    An insert's duration is SOURCE seconds (it is baked in before the cuts); an overlay's is OUTPUT
+    seconds, so its source span is longer by what pause removal cuts. With
     the clip's silences (segment time) it is mapped exactly: every pause >= pacing.min_pause keeps
     pacing.edge at each side, plus the plan cuts; a 0.1 s margin stays. Without them, a 1.4x guess.
     Each span carries the piece it plays in (overlays and inserts default to the body): a hook word is
@@ -533,7 +534,10 @@ def busy_windows(plan, said, sil=None):
     for o in plan.get("overlays", []) + plan.get("inserts", []):
         t = find_word(said, o, "overlay") - float(o.get("lead", 0))
         d = float(o["duration"]) if o.get("duration") is not None else media_seconds(o) or 3.0
-        end = source_end(t, d, removed) + 0.1 if removed is not None else t + 1.4 * d + 0.3
+        if o in plan.get("inserts", []):  # baked into the vertical before the cuts: plays at source speed
+            end = t + d + 0.1
+        else:
+            end = source_end(t, d, removed) + 0.1 if removed is not None else t + 1.4 * d + 0.3
         out.append((t - 0.3, end, o.get("piece", "body")))
     return out
 
@@ -553,7 +557,7 @@ def word_loudness(clip, said):
 
 def punch_plan(clip, plan, words, propose=False):
     """The clip's punch-ins: [{"t": segment s, "word", "scale", "why", "piece": None|"hook"|"body"}].
-    plan["punch"] = [{word|t, n?, near?, scale?, piece?}] places them by hand; without it (and with
+    plan["punch"] = [{word|t, n?, near?, scale?, piece?, until?}] places them by hand; without it (and with
     punch_in.auto) the proposal picks words by punch_in.candidates. Both obey the style's density
     rules, the shot rules (plain crop shots only), and stay clear of plan overlays/inserts.
     propose=True returns the proposal even when the plan has a list (for --propose-punches)."""
@@ -638,8 +642,14 @@ def punch_plan(clip, plan, words, propose=False):
         out = []
         for p in plan["punch"]:
             t = find_word(said, p, "punch")
-            hold = snapped(t, p.get("piece"), hold_for(t))
-            why = why_not(t, p.get("piece"), hold)
+            if "until" in p:  # ends exactly there: on an insert's first frame or a plan cut
+                hold = round(float(p["until"]) - t, 3)
+                if hold < 0.3:
+                    raise SystemExit(f"punch at {p.get('word', t)}: until {p['until']} leaves {hold:.2f} s (at least 0.3)")
+                why = why_not(t, p.get("piece"), hold - 0.31)  # busy_windows keeps 0.3 s clear before an insert
+            else:
+                hold = snapped(t, p.get("piece"), hold_for(t))
+                why = why_not(t, p.get("piece"), hold)
             if why:
                 print(f"warning: punch at {p.get('word', t)} ({t:.2f}s) dropped: {why}"); continue
             out.append({"t": t, "word": p.get("word", ""), "scale": p.get("scale", pi["scale"]),
@@ -756,7 +766,7 @@ def punch_filter(ps, wp, hp):
     out_s 0 make it a hard cut in on the word and a hard cut back after the hold."""
     pi = ST["punch_in"]
     tin, tout = pi["in_s"], pi["out_s"]
-    t = f"((in-1)/{FPS})"
+    t = f"((in-1)/({FPS}))"  # brackets: FPS is a fraction (24000/1001), and a/b/c divides twice
     def e(u): return f"(({u})*({u})*(3-2*({u})))" if pi["ease"] == "smooth" else f"({u})"
     zs, xs, ys = [], [], []
     for T, S, ax, ay, hold in ps:
@@ -990,6 +1000,20 @@ def insert_graph(ins, idx, last, j):
             f"io{j}")
 
 
+def gain_filter(plan, start):
+    """plan["gain"] = [{from, to, db}] (segment seconds) -> volume filters for an audio stream whose zero is
+    segment time `start`. For a voice off the microphone (an interviewer behind the camera): 40 ms ramps, so put
+    the edges in silence."""
+    out = ""
+    for g in plan.get("gain", []):
+        a, b, db = float(g["from"]), float(g["to"]), float(g["db"])
+        if b - a < 0.1 or not -20 <= db <= 20:
+            raise SystemExit(f"gain {g}: needs to - from >= 0.1 s and db within -20..20")
+        a, b = a - start, b - start
+        out += f",volume=volume='pow(10,{db / 20:.5f}*clip(min(t-({a:.4f}),{b:.4f}-t)/0.04,0,1))':eval=frame"
+    return out
+
+
 def reframe(clip, plan, out, punches=(), inserts=()):
     pieces, total = pieces_of(plan)
     seg = str(ROOT / "source" / plan["seg"])
@@ -1082,7 +1106,7 @@ def reframe(clip, plan, out, punches=(), inserts=()):
         elif lead > 0 and dip:           # ...and the clip proper rises out of it
             vf += f",fade=t=in:st=0:d={lead:.4f}:color={ffc('dark')}"
         graph.append("".join(labels) + f"concat=n={len(shots)}:v=1:a=0,{vf}[pv{k}]")
-        af = f"[{ki}:a:0]aresample=48000,atrim=end={dur - pre:.6f}"
+        af = f"[{ki}:a:0]aresample=48000,atrim=end={dur - pre:.6f}" + gain_filter(plan, fs)
         if dip:  # silent before the first word
             af += f",afade=t=in:st={p['a'] - fs:.4f}:d={0.08 if lead > 0 else 0.012}"
         else:    # hard cut: only a de-click at the piece's first sample (the lead is a few frames of room tone)
