@@ -2,23 +2,31 @@
 """Can this clip hold a stranger? Measures a finished render; needs only ffmpeg/ffprobe.
 
 usage: python opening_check.py clip.mp4 [more.mp4 ...] [--sheet out.jpg] [--json]
+       python opening_check.py clip.mp4 --voice voice.wav --layer layer.wav      a clip with a sound layer
 
 FAIL  first sound later than 0.30 s
 FAIL  a silence of 0.30 s or more inside the first 8 s
 FAIL  two or more nearly white or nearly black frames inside the first 8 s
 FAIL  more than 0.35 s of silence at the end
+FAIL  with --layer: the bed less than 15 dB under the voice, or a sound less than 4 dB under its peak
 WARN  length 55-60 s (just under the 1 minute some reward programs require) or over 90 s
+WARN  more than 2 % of the clip below -60 dB (dead silence in the pauses)
+
+A bed hides the voice's silences, so for a clip with a sound layer the first sound and the silences are
+measured on --voice: podcast-clip writes _audio/voice.wav and _audio/layer.wav beside each other.
 
 Silence is below -35 dB. Exit code 1 when any clip fails, 2 when a file cannot be read."""
 import argparse
 import json
 from pathlib import Path
 import re
+from statistics import median
 import subprocess
 import sys
 
 OPENING_S, ONSET_S, GAP_S, TAIL_S = 8.0, 0.30, 0.30, 0.35
 WHITE, BLACK = 225.0, 20.0  # mean luma, 0-255
+BED_UNDER, PEAK_UNDER, DEAD_SHARE = 15.0, 4.0, 0.02  # dB, dB, share of the clip
 
 
 def run(args):
@@ -63,23 +71,57 @@ def judge(duration, silences, luma):
     return out
 
 
-def measure(path):
+def judge_sound(dead, voice=None, layer=None):
+    """[(level, message)]. dead = share of the clip below -60 dB; voice / layer = {"loudness", "typical", "peak"}
+    in LUFS, LUFS (median over the clip) and dBFS."""
+    out = []
+    if voice and layer:
+        under = voice["loudness"] - layer["typical"]
+        if under < BED_UNDER:
+            out.append(("FAIL", f"the bed is {under:.1f} dB under the voice (at least {BED_UNDER:g})"))
+        under = voice["peak"] - layer["peak"]
+        if under < PEAK_UNDER - 0.3:  # the peak is read to 0.1 dB
+            out.append(("FAIL", f"the loudest added sound peaks {under:.1f} dB under the speech peak (at least {PEAK_UNDER:g})"))
+    if dead > DEAD_SHARE:
+        out.append(("WARN", f"{dead * 100:.0f} % of the clip is dead silence (below -60 dB)"))
+    return out
+
+
+def levels(path):
+    """Loudness, typical (median momentary) loudness and peak of a sound file."""
+    r = run(["ffmpeg", "-nostdin", "-hide_banner", "-nostats", "-i", str(path), "-vn", "-af",
+             "volumedetect,ebur128=metadata=1:framelog=quiet,ametadata=print:key=lavfi.r128.M:file=-", "-f", "null", "-"])
+    m = [float(x) for x in re.findall(r"r128\.M=(-?[\d.]+)", r.stdout)][3:]  # the meter fills for 0.4 s
+    whole = re.findall(r"I:\s+(-?[\d.]+) LUFS", r.stderr)
+    peak = re.search(r"max_volume: (-?[\d.]+) dB", r.stderr)
+    if r.returncode or not (m and whole and peak):
+        raise RuntimeError(f"cannot measure the sound of {path}")
+    return {"loudness": float(whole[-1]), "typical": median(m), "peak": float(peak.group(1))}
+
+
+def silences(path, duration, noise=-35, least=0.25):
+    r = run(["ffmpeg", "-nostdin", "-hide_banner", "-nostats", "-i", str(path), "-vn", "-af",
+             f"silencedetect=noise={noise}dB:d={least}", "-f", "null", "-"])
+    if r.returncode:
+        raise RuntimeError(f"ffmpeg could not measure the sound of {path}")
+    return parse_silences(r.stderr, duration)
+
+
+def measure(path, voice=None):
     probe = run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(path)])
     try:
         duration = float(probe.stdout.strip())
     except ValueError:
         raise RuntimeError(f"cannot read {path}: {probe.stderr.strip()[:200] or 'no duration'}")
-    snd = run(["ffmpeg", "-nostdin", "-hide_banner", "-nostats", "-i", str(path), "-vn", "-af",
-               "silencedetect=noise=-35dB:d=0.25", "-f", "null", "-"])
     pic = run(["ffmpeg", "-nostdin", "-hide_banner", "-nostats", "-t", str(OPENING_S), "-i", str(path), "-an", "-vf",
                "scale=108:-2,signalstats,metadata=print:key=lavfi.signalstats.YAVG:file=-", "-f", "null", "-"])
-    if snd.returncode or pic.returncode:
+    if pic.returncode:
         raise RuntimeError(f"ffmpeg could not measure {path} (does it have both picture and sound?)")
     times = [float(x) for x in re.findall(r"pts_time:([\d.]+)", pic.stdout)]
     luma = [float(x) for x in re.findall(r"YAVG=([\d.]+)", pic.stdout)]
     if not luma:
         raise RuntimeError(f"no frames measured in {path}")
-    return duration, parse_silences(snd.stderr, duration), list(zip(times, luma))
+    return duration, silences(voice or path, duration), list(zip(times, luma))
 
 
 def sheet(path, out):
@@ -95,14 +137,22 @@ def main(argv=None):
     ap.add_argument("videos", nargs="+")
     ap.add_argument("--sheet", help="write a sheet of the first 8 s (one video only)")
     ap.add_argument("--json", action="store_true")
+    ap.add_argument("--voice", help="the voice alone (one video only): speech start and silences are read from it")
+    ap.add_argument("--layer", help="the added sounds alone (with --voice): their levels are checked")
     a = ap.parse_args(argv)
     if a.sheet and len(a.videos) > 1:
         ap.error("--sheet takes one video")
+    if (a.voice or a.layer) and len(a.videos) > 1:
+        ap.error("--voice and --layer take one video")
+    if a.layer and not a.voice:
+        ap.error("--layer needs --voice")
     results, failed = [], False
     try:
         for v in a.videos:
-            duration, silences, luma = measure(v)
-            found = judge(duration, silences, luma)
+            duration, quiet, luma = measure(v, a.voice)
+            dead = sum(e - s for s, e in silences(v, duration, -60, 0.05)) / duration
+            found = judge(duration, quiet, luma) + judge_sound(
+                dead, levels(a.voice) if a.layer else None, levels(a.layer) if a.layer else None)
             bad = any(level == "FAIL" for level, _ in found)
             failed |= bad
             results.append({"video": v, "duration_s": round(duration, 2), "pass": not bad,

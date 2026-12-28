@@ -76,6 +76,7 @@ Structure:
   - `stake`: "Why {N}% of {group} will {outcome}, per {speaker}"
   - `insider`: "What {role}s know about {topic} that most people don't"
   - `question` (search-shaped): "Is a {topic} coming in 2027? {Speaker} answers"
+  - `warning` (a warning or a command the speaker gives): "Don't trust {thing}, says {speaker}"
   - `pov` (entertainment only): "POV: {common experience}"
 - The hook may open a question; the clip must answer it. No promised reveal, number or name the
   clip doesn't contain.
@@ -209,6 +210,10 @@ Effects of text are small and noisy. Per clip, keep `post_kit.json` and, from an
 search-traffic share and 3-s hold, YouTube viewed-vs-swiped and average percentage viewed. After
 ~20 clips per platform compare hook types and with/without the question, one variable at a time.
 TikTok search traffic near 0 % means the keywords are too vague or not spoken.
+
+Tag every new post in `tools/editor/perf.py`: `--tag hook=<hook_type>` and `--tag audio=voice` or `--tag audio=cues` (a
+clip with a sound layer). To compare the two, alternate them at similar hours and places, never post one clip twice, and
+read average watch time as a share of length and the share still watching at 3 s, not views alone.
 
 ## Sources (accessed Dec 2026)
 

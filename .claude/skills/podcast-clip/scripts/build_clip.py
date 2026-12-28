@@ -1545,7 +1545,7 @@ def main():
     # The vertical is a cache: rebuild it when anything it is made from changed (a new punch, insert,
     # shot or style value), not only when it is missing. Keys read only by the finish stage are left out.
     finish_only = {"overlays", "posting", "emphasis", "corrections", "banner", "banner_end", "tags",
-                   "caption_words", "people", "banner_cy"}
+                   "caption_words", "people", "banner_cy", "audio"}
     reframe_style = {k: v for k, v in ST.items() if k != "planner"}  # the planner only proposes; it draws nothing
     key = hashlib.sha256(json.dumps([{k: v for k, v in plan.items() if k not in finish_only}, reframe_style, punches,
                                      inserts], sort_keys=True, default=str).encode()).hexdigest()
@@ -1659,6 +1659,7 @@ def main():
     (clip / "spec.json").write_text(json.dumps(spec, indent=1), encoding="utf-8")
     subprocess.run([sys.executable, str(REEL), str(clip / "spec.json")], check=True, cwd=str(REEL.parent))
     mix = flash_track(clip, Path(spec["output"]), flash) if flash and ST["hook"]["flash"]["sfx"] else None
+    mix = sound_layer(clip, plan, Path(spec["output"]), inserts, said, pieces, punches, mix)
     loudness_pass(Path(spec["output"]), mix)
     if pieces[0]["kind"] == "hook":
         cut = float(pieces[0]["frames"] / FPS)
@@ -1769,6 +1770,53 @@ def flash_track(clip, render, flash):
     flashlib.write_wav(out, track)
     print(f"flash: white {white0:.3f}-{white0 + flashlib.white_frames(ST, FPS) / FPS:.3f}s, sound from "
           f"{white0 - flashlib.LEAD_S:.3f}s at {20 * np.log10(gain):.1f} dBFS peak")
+    return out
+
+
+def sound_clock(clip, said, pieces, inserts):
+    """audio_layer.Clock for a finished clip: a scene's second or a plan word -> output second, through the
+    cuts in the finish's QA manifest."""
+    import audio_layer
+    m = json.loads((clip / "spec.qa-manifest.json").read_text(encoding="utf-8"))
+    o = out_time([(e["src"]["start"], e["src"]["end"]) for e in m["events"] if e["kind"] == "cut"])
+    def word(ref):
+        t = find_word(said, ref, "audio cue")
+        p = next((p for p in pieces if p["kind"] == ref.get("piece", "body")), pieces[-1])
+        return o(p["offset"] + t - p["p0"])
+    scenes = {Path(i["path"]).stem: (float(i["vt0"]), float(i["frames"] / FPS)) for i in inserts if i["source"] == "scene"}
+    return audio_layer.Clock(ROOT, scenes, o, word)
+
+
+def sound_layer(clip, plan, render, inserts, said, pieces, punches=(), mix=None):
+    """plan.audio (audio_layer.py: a quiet bed, effects on visible events) as one WAV the length of the render,
+    summed with `mix` (the flash's sound) when there is one. Returns `mix` unchanged when the style has
+    audio.music and audio.sfx off."""
+    music, sfx = ST["audio"]["music"]["enabled"], ST["audio"]["sfx"]["enabled"]
+    if not (music or sfx):
+        if plan.get("audio"):
+            print(f"note: plan.audio ignored: {ST['name']}@{ST['version']} has audio.music and audio.sfx off")
+        return mix
+    import audio_layer
+    clock = sound_clock(clip, said, pieces, inserts)
+    voice = audio_layer.decode(render)
+    track, lines, cues = audio_layer.layer(voice, plan.get("audio") or {}, clock,
+                                           ST["audio"]["music"]["bed_db_under_voice"], music, sfx)
+    out = clip / "_audio" / "layer.wav"
+    out.parent.mkdir(exist_ok=True)
+    audio_layer.write_wav(clip / "_audio" / "voice.wav", voice)  # alone, for the verify skill: a bed hides silences
+    audio_layer.write_wav(out, track)
+    if mix:
+        out = clip / "_audio" / "layer-and-join.wav"
+        audio_layer.write_wav(out, track + audio_layer.decode(mix))
+    print("sound layer:\n  " + ("\n  ".join(lines) or "nothing asked for"))
+    seen = [float(clock.out(x)) for i in inserts for x in (i["vt0"], i["vt0"] + i["frames"] / FPS)]
+    seen += [clock.word({"t": p["t"]}) for p in punches]
+    for c in cues:
+        if c["scene"] is None and min((abs(c["at"] - x) for x in seen), default=9) > 0.15:
+            print(f"WARNING: {c['kind']} on {c['name']} at {c['at']:.2f} s: no punch-in or B-roll cut there; an effect "
+                  f"needs something visible (a label counts: look at the frame)")
+    if cues:
+        audio_layer.cue_sheet(render, cues, FPS, clip / "_audio" / "cues.jpg")
     return out
 
 

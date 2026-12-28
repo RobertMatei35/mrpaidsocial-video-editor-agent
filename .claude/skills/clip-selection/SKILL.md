@@ -95,6 +95,17 @@ want to know more?
   racing, if I could win...") without its point loses a stranger; the version that states the
   point ("first was everything, in order to be accepted") keeps them.
 
+**Rank a cold open or first line higher when it is one of these** (a guess until posted results agree):
+
+- a host question the guest answers at once: the question 3 s or shorter, the answer starting within 0.3 s after it, so
+  a second voice arrives early. It must be the real answer to that question, never one from another place;
+- a warning or a command;
+- a claim that sounds wrong but is true;
+- a number with a consequence.
+
+The first line makes sense with no context: no "yeah", "so", "for example", or a pronoun nobody can place. The spoken
+line is the audio hook: an added sound never rescues a weak one. Record which it was as `hook_type` in the post kit.
+
 ## Rules
 
 - The checker measures the cold open on the platform captions, which can run up to ~0.5 s off

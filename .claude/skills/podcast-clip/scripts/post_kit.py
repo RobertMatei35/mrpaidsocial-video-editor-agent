@@ -28,7 +28,7 @@ BAIT = [r"like for like", r"follow for part ?2", r"comment\b.{0,40}\bto (get|win
 WEAK_PROMPTS = [r"\bthoughts\?", r"follow for more"]
 BANNED_TAGS = {"#fyp", "#foryou", "#foryoupage", "#viral", "#trending", "#fy", "#xyzbca"}
 SENSITIVE = {"news", "elections", "politics", "health", "medicine", "finance", "investing"}
-HOOK_TYPES = {"contrarian", "stake", "insider", "question", "pov"}
+HOOK_TYPES = {"contrarian", "stake", "insider", "question", "warning", "pov"}
 STOP = set("a an the of to in on for and or but is are was be it its this that with at by from as why how what "
            "who since about your you my his her their our".split())
 NUMWORDS = {w: i for i, w in enumerate("zero one two three four five six seven eight nine ten eleven twelve "

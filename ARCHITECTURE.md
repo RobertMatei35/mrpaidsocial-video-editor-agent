@@ -120,7 +120,9 @@ SETUP.md                   # every tool + API with a CHECK and a FIX
   kit's source lines from it. Every borrowed listening shot is
   measured by `listener_check.py` (YuNet landmarks, lips opening and closing) before the reframe,
   and the build refuses one where the listener is talking (style `broll.listener_check`). The `flash` hook join (`flash.py`) draws a white flash with a light leak over the hook -> body cut
-  as a reel-recut overlay on the top layer, and mixes in a synthesized whoosh-into-boom in the loudness pass. The post text (TikTok caption, YouTube
+  as a reel-recut overlay on the top layer, and mixes in a synthesized whoosh-into-boom in the loudness pass. The sound
+  layer (`audio_layer.py`, `sfx_kit.py`; style `audio.music` / `audio.sfx`) adds a quiet bed and the sounds each scene names in
+  its `scene.json`, all synthesized locally and mixed in that same pass. The post text (TikTok caption, YouTube
   Shorts title and description) is one `clipNN/post_kit.json` per clip, written from the clip's
   heard transcript and checked by `post_kit.py` (keyword placement, numbers and quotes against the
   transcript, platform limits, bait) before it writes the clip's block into the posting kit
@@ -247,7 +249,7 @@ holds the schema (every key's type, default, and which stage reads it), validate
 merges its `extends` chain:
 - an unknown key or a wrong type stops the build;
 - a missing key takes its default with a warning;
-- features not built yet (music, SFX) must stay disabled.
+- a feature not built yet must stay disabled (`NOT_BUILT`; none at the moment).
 
 Different looks are different style names, not only versions: `podcast@N` is the speaker-led
 clip, `podcast-visual@N` (extends `podcast@2`) the visual-first one. The `planner` section is read

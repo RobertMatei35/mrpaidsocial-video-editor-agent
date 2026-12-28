@@ -72,6 +72,38 @@ receipt `scenes/<id>.mp4.json`; the build refuses a scene insert without the rec
 - Several tweens of one property on one element: give the later ones `immediateRender: false`, or
   the last one created sets the first frame (a timeline line drawn half-way on frame 0, seen once).
 
+## Sounds
+
+Heard only with a style that has `audio.sfx` on. Plan `audio`: `"scenes": false` turns them all off for a clip, `mute` one.
+
+- When you write a scene, name the 1 or 2 events in it that make a sound and give each its own variable. Let the
+  biggest one fall in a pause of the voice, or just before its key word, when the timing allows it.
+- The sounds stand next to the variables in `scene.json`:
+
+  ```json
+  "variables": {"go_at": 0.1, "hit_at": 1.3},
+  "sounds": [{"cue": "hit_at", "kind": "riser", "role": "accent", "s": 1.15},
+             {"cue": "hit_at", "kind": "crash", "role": "peak"}]
+  ```
+
+  `plus` moves the strike from the variable, in seconds: put it where the frame really changes, which is often later than
+  the tween's start (a `whoosh` on the middle of the move, a `clack` where it stops). `softer` takes dB off one sound.
+- Choose by what the viewer sees: moves `whoosh`; cut into a scene `reverse`; tension towards a hit `riser`; pops up
+  `pop`; a choice `click`; locks into place `clack`; one by one `ticks`; a number runs `count`; an alert `notify`; right
+  `ding`; solved `success`; wrong `error`; warning `alarm`; switches off `powerdown`; hacked `glitch`; a deadline `clock`;
+  fear `heartbeat`; stamp, door, burst `thud`; hit and breaks `crash`; the main claim `boom`; huge and dark `braam`; money
+  `cash`; typed text `typing`; a photo or document `shutter`; chance `coin`.
+- Roles: `accent` for most, `beat` for up to 3, `peak` for the clip's one big sound. 3 to 6 events per clip, at least
+  0.8 s apart. The build refuses a second peak or riser, an eighth kind and a third use of one kind.
+- `error`, `alarm` and `braam` cover the voice most: in a pause, or right after the word. `cash`, `success` and `coin`
+  sound light: never under a loss or someone's suffering. A scene where nothing happens stays quiet.
+- Death, abuse, illness, war victims: no sounds, on the scene or the word (`"scenes": false`, `"bed": false` for a whole clip).
+- **Taste rules** (a reviewer's ears on a phone, 2026-12-28, one clip; kept as they were): `thud` on a burst, `glitch` on
+  servers lighting up, `whoosh` then `clack` on two rows changing places, `ding` on a goal lighting up, `riser` into `crash`
+  on a smash, and the bed dropping out before the last line. The levels in `audio_layer.py` are the ones heard. The other
+  kinds have not been judged by ear: ask after the first clip that uses one, and write the answer here.
+- Look at the cue sheet the build writes (`_audio/`): the middle frame of each three is the one the strike lands on.
+
 ## What a scene must never be
 
 - A real person's likeness, a real company's logo or product shot, or a recreation of a real event

@@ -194,8 +194,8 @@ it proposes, it never draws), `reserved` = not built yet, `-` = metadata.
 | `planner.takeover_gap_s` | num | `8.0` | planner | shortest time between two takeover graphics the planner recommends, seconds |
 | `audio.loudness_lufs` | num or null | `null` | finish | integrated loudness target of the final render (two-pass loudnorm, video copied); null = no extra loudness pass |
 | `audio.true_peak_db` | num or null | `null` | finish | true-peak ceiling, dBFS (with loudness_lufs; null = -1) |
-| `audio.music.enabled` | bool | `false` | reserved | music bed |
+| `audio.music.enabled` | bool | `false` | finish | a quiet synthesized drone under the voice (audio_layer.py; plan.audio.bed false = none) |
 | `audio.music.prompt` | str or null | `null` | reserved | music prompt |
-| `audio.music.bed_db_under_voice` | num | `19` | reserved | bed level under the voice, dB |
-| `audio.sfx.enabled` | bool | `false` | reserved | sound effects |
+| `audio.music.bed_db_under_voice` | num | `19` | finish | bed level under the voice, dB (both as integrated loudness) |
+| `audio.sfx.enabled` | bool | `false` | finish | the sounds of the scenes and the plan's own cues, each on a visible event (audio_layer.py, plan.audio) |
 | `audio.sfx.kit` | str or null | `null` | reserved | SFX kit |

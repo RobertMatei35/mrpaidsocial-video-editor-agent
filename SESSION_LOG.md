@@ -1449,3 +1449,36 @@ the editor suite were run (Python 3.10); run `bash scripts/test.sh` before commi
   A second label that turned the speaker's claim into a stated fact was removed.
 - With the zooms working, a title and a name tag placed on the plain framing covered the chin: check both on a zoomed frame.
 - Skills touched: podcast-clip (SKILL.md, post-kit.md, scenes.md, build_clip.py, join_segs.py, post_kit.py), verify, tests.
+
+## 2026-12-28 — Sound layer, step 1 of a listening test (podcast-clip)
+
+- New `audio_layer.py`: a quiet synthesized bed and at most two effects, each tied to a scene insert (`plan.audio`). Wired
+  into `build_clip.py` behind `audio.music` / `audio.sfx`, which no style has on, so existing styles build as before.
+- An effect can name the scene variable its event happens on (`cue`): the sound starts with the scene and lands on the event.
+- One finished clip was made twice, voice only and with the layer: same video stream, voice within 0.1 dB in both files.
+- Waiting for the reviewer to listen on a phone. The test style, the `verify` checks and the results tags come only after a yes.
+- Three tests in `test_setup` / `test_serve_review` fail on this Windows machine, on the commit before this change too.
+
+## 2026-12-28 — Sounds inside the scenes, steps 1-3 of a listening test (podcast-clip)
+
+- The reviewer liked the opening hit and asked for more, so "at most 2 effects per clip" is replaced by the limits in
+  `audio_layer.py`: 26 kinds (`sfx_kit.py` has 22), roles set the level, and the build refuses a second peak, a second riser,
+  an eighth kind, a third use of one kind and events under 0.8 s apart.
+- A scene names its own sounds in `scene.json` (`references/scenes.md`, "Sounds"). A scene's second goes through the cut list;
+  a scene with a `cuts` variable is already in output time and does not.
+- The test reads the sounds from the plan (`audio.sounds`), so the existing scene files stay as they were. After a yes they
+  move into each `scene.json`.
+- Every strike was checked on the frames of the finished file (cue sheet in `_audio/`), and whisper heard the same words near
+  each effect as in the voice-only file.
+- New test style `podcast-visual@3` (gitignored). Waiting for the reviewer: keep, softer, change or remove, per sound.
+
+## 2026-12-28 — Sound layer approved by ear; the remaining steps (podcast-clip, verify, clip-selection)
+
+- The reviewer listened on a phone and liked the version with sounds in the scenes. The sounds now stand in each `scene.json`,
+  and a style with `audio.sfx` on plays them by default. The taste rules are in `references/scenes.md`.
+- The other two clips of the project got the same treatment as full builds in new clip folders. Whisper heard the same words
+  near every sound as in the versions without them.
+- The build saves the voice and the layer apart, and `opening_check.py --voice --layer` measures silences on the voice and the
+  added levels: a bed hides a silence from the plain check (a test shows a 0.6 s gap passing without `--voice`).
+- `clip-selection` says which first lines to rank higher; `post_kit.py` has the hook type `warning`; posts are tagged
+  `audio=voice|cues` and `hook=<type>` for the comparison.

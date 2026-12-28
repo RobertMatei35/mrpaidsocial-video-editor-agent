@@ -276,19 +276,19 @@ SCHEMA = {
                              "copied); null = no extra loudness pass"),
         "true_peak_db": F("num|null", None, T, "true-peak ceiling, dBFS (with loudness_lufs; null = -1)"),
         "music": {
-            "enabled": F("bool", False, RES, "music bed"),
+            "enabled": F("bool", False, T, "a quiet synthesized drone under the voice (audio_layer.py; plan.audio.bed false = none)"),
             "prompt": F("str|null", None, RES, "music prompt"),
-            "bed_db_under_voice": F("num", 19, RES, "bed level under the voice, dB"),
+            "bed_db_under_voice": F("num", 19, T, "bed level under the voice, dB (both as integrated loudness)"),
         },
         "sfx": {
-            "enabled": F("bool", False, RES, "sound effects"),
+            "enabled": F("bool", False, T, "the sounds of the scenes and the plan's own cues, each on a visible event (audio_layer.py, plan.audio)"),
             "kit": F("str|null", None, RES, "SFX kit"),
         },
     },
 }
 
 # Sections whose feature is not built yet: they must stay off, or the build would silently ignore them.
-NOT_BUILT = {"audio.music.enabled": False, "audio.sfx.enabled": False}
+NOT_BUILT = {}
 
 
 def defaults(node=SCHEMA):
